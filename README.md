@@ -37,7 +37,7 @@ The judge is a vision LLM. With `JUDGE_PROVIDER=openai` it uses OpenAI's Respons
 
 ## iOS app (Expo Go)
 
-`mobile/` is an Expo (TypeScript, SDK 58) app that runs in **Expo Go**, with no Xcode needed. It locks to landscape. Screen 1: pick a dashcam video from the photo library, scrub, tap "Use this frame", choose 5 or 10 s and car or bicycle, and upload with your location if you allow it. Screen 2: polls every 5 s, then shows the side-by-side, the score and the per-question table. Existing cases are listed on screen 1. The app holds no secrets; it only talks to the backend.
+`mobile/` is an Expo (TypeScript, SDK 58) app that runs in **Expo Go**, with no Xcode needed. It follows the skill's mobile plan and is locked to landscape. Screen 1: pick a dashcam video from the library, play and scrub it, tap **Use this frame** (5 or 10 s), and it uploads to `POST /cases` with your location if you allow it. Screen 2: polls `GET /cases/{id}`, then plays the side-by-side with the score. The backend URL comes from `EXPO_PUBLIC_API_URL`; the app holds no secrets. If Expo Go on the phone is signed in to Expo, the CLI must be too (`EXPO_TOKEN` in `.env`, or `npx expo login`).
 
 ```bash
 cd mobile && npm install
