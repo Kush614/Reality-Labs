@@ -130,9 +130,9 @@
     <div class="panel">
       <b>Counterfactual replay</b> <span class="muted">Same start frame, same seed, only the camera car's action changes.</span>
       <div class="row" style="margin-top:8px">
-        <div class="col"><input type="text" class="cfIn" value="brakes firmly at 1 second"></div>
-        <div class="col"><input type="text" class="cfIn" value="brakes firmly at 2 seconds"></div>
-        <div class="col"><input type="text" class="cfIn" value="steers into the left lane at 1 second"></div>
+        <div class="col"><input type="text" class="cfIn" value="begins braking firmly at 1 second and stops by 3 seconds"></div>
+        <div class="col"><input type="text" class="cfIn" value="begins braking firmly at 2 seconds and stops by 4 seconds"></div>
+        <div class="col"><input type="text" class="cfIn" value="steers smoothly into the left lane starting at 1 second and keeps going"></div>
       </div>
       <div style="margin-top:10px"><button class="btn" id="cfBtn">Generate counterfactuals</button> <span id="cfMsg"></span></div>
       <video id="cfStack" controls muted loop playsinline style="display:none;margin-top:12px"></video>

@@ -236,9 +236,9 @@ def run_forecast(cid):
 # ---- 2. counterfactual replay ------------------------------------------------------
 
 DEFAULT_ACTIONS = [
-    "brakes firmly at 1 second",
-    "brakes firmly at 2 seconds",
-    "steers into the left lane at 1 second",
+    "begins braking firmly at 1 second and stops by 3 seconds",
+    "begins braking firmly at 2 seconds and stops by 4 seconds",
+    "steers smoothly into the left lane starting at 1 second and keeps going",
 ]
 
 
