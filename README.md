@@ -133,6 +133,10 @@ Use only footage you have the right to use: your own dashcam clips or openly lic
   There is a daily cap. Rates are set in `.env` (`REWARD_*`). To pay real money you still need identity/KYC, a payout
   provider, terms, and fraud and duplicate checks.
 
+## One link: the hub (`/` → `/hub.html`)
+
+The hub has tabs for the overview (live KPIs and open bounties), team dashboard, evaluator (`/index.html`), SF live map, robots worldwide, and the phone app (an Expo Go QR code for the same Wi-Fi). Tabs are deep-linkable with `#teams`, `#evaluator`, `#sf`, `#robots` and `#app`.
+
 ## Team dashboard for ADAS / AV / robot teams (`/teams.html`)
 
 This is an internal page: case details include real footage. It has:

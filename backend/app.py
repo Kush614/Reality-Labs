@@ -244,6 +244,27 @@ def help_chat(body: ChatReq):
         raise HTTPException(503, str(e))
 
 
+@app.get("/", include_in_schema=False)
+def root():
+    """One link for everything: the hub (the evaluator stays at /index.html)."""
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/hub.html")
+
+
+@app.get("/hub/expo-qr.png")
+def expo_qr(host: str):
+    """QR code for opening the phone app in Expo Go on the same Wi-Fi (exp://<host>:8082)."""
+    import io
+    import re as _re
+    import qrcode
+    from fastapi.responses import Response
+    if not _re.fullmatch(r"[A-Za-z0-9.-]{1,64}", host):
+        raise HTTPException(400, "bad host")
+    buf = io.BytesIO()
+    qrcode.make(f"exp://{host}:8082", border=2).save(buf, format="PNG")
+    return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/bounties")
 def list_bounties(camera: Optional[str] = None):
     bs = bounties.open_bounties()
