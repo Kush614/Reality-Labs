@@ -82,14 +82,15 @@ const API = location.protocol.startsWith('http') ? '' : (window.API_URL || 'http
 const params = new URLSearchParams(location.search);
 // ?bbox=W,S,E,N shows another area (for testing); default is San Francisco.
 const BBOX = (params.get('bbox') || '-122.52,37.70,-122.35,37.84').split(',').map(Number);
-if (params.get('bbox')) document.getElementById('title').textContent = 'Reality Check · live map';
+if (params.get('bbox')) document.getElementById('title').textContent = params.get('bbox') === '-180,-85,180,85' ? 'Reality Check · worldwide' : 'Reality Check · live map';
+if (params.get('bbox')) document.getElementById('title').insertAdjacentHTML('afterend', '<a href="sf.html" style="color:#7cc4ff;font-size:13px">← San Francisco</a>');
 const CELL = { lat: 0.00225, lng: 0.00285 };  // ~250 m at SF's latitude
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const color = s => s == null ? '#8b91a0' : s >= 75 ? '#2fb47c' : s >= 50 ? '#e0a526' : '#e0524f';
 const OUT = { clear: '#2fb47c', close: '#e0a526', contact: '#e0524f' };
 
 let labels = [];  // block labels as HTML markers (the raster style has no font source)
-let cases = [], known = new Set(), cam = 'all', view = params.get('view') === 'blocks' ? 'blocks' : 'pins', selected = null, first = true, ready = false;
+let cases = [], known = new Set(), cam = ['car', 'robot'].includes(params.get('cam')) ? params.get('cam') : 'all', view = params.get('view') === 'blocks' ? 'blocks' : 'pins', selected = null, first = true, ready = false;
 const hasGL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 if (!hasGL) { document.getElementById('empty').innerHTML = '<b>This browser cannot draw the map (WebGL is off).</b><p class="dim">Open this page in Chrome, Safari or Firefox with hardware acceleration on.</p>'; }
 
@@ -119,6 +120,7 @@ map.on('load', () => {
   ready = true;
   draw();
   document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+  document.querySelectorAll('#camSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === cam));
   map.on('click', 'blocks-fill', e => {
     const p = e.features[0].properties;
     new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<div style="color:#000"><b>Block mean ${p.mean}</b><br>${p.n} clip(s)<br>footway: ${p.foot} · road: ${p.road}</div>`).addTo(map);
@@ -140,8 +142,8 @@ async function poll() {
     document.getElementById('dot').classList.remove('off');
     document.getElementById('updated').textContent = `live · updated ${new Date().toLocaleTimeString()}`;
     if (!first && fresh.length) flash();
-    if (first && cases.length && !params.get('case')) {  // zoom to where the clips are
-      const lngs = cases.map(c => c.lng), lats = cases.map(c => c.lat);
+    if (first && visible().length && !params.get('case')) {  // zoom to where the clips are
+      const lngs = visible().map(c => c.lng), lats = visible().map(c => c.lat);
       const fit = () => map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 120, maxZoom: 15, duration: 0 });
       ready ? fit() : map.once('load', fit);
     }
@@ -163,7 +165,14 @@ function draw() {
   const pending = vs.filter(c => c.status === 'queued' || c.status === 'running').length;
   const mean = scored.length ? Math.round(scored.reduce((a, c) => a + c.score, 0) / scored.length) : '-';
   document.getElementById('counts').innerHTML = `<b>${vs.length}</b> clips · <b>${scored.length}</b> scored · <b>${pending}</b> processing · mean <b>${mean}</b>`;
-  document.getElementById('empty').style.display = (vs.length && hasGL) ? 'none' : 'block';
+  const empty = document.getElementById('empty');
+  if (hasGL && !vs.length) {
+    empty.innerHTML = cam === 'robot'
+      ? `<b>No sidewalk-robot clips here yet.</b><p class="dim">The robot clips so far come from the FrodoBots dataset (Tokyo, Taipei, Perth, Rome, Muncie, Wuhan), which has no San Francisco rides.
+         Film a sidewalk in SF with the app, choosing <b>Robot</b>, and it appears here.</p><p><a href="?bbox=-180,-85,180,85&cam=robot" style="color:#7cc4ff">Show the robot clips worldwide →</a></p>`
+      : `<b>No clips here yet.</b><p class="dim">Film a street or sidewalk with the Reality Check app. Pins appear here within seconds of upload and get a score a minute or two later.</p>`;
+  }
+  empty.style.display = (vs.length && hasGL) ? 'none' : 'block';
   if (!ready) return;
   map.getSource('cases').setData(fc(vs.map(c => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
     properties: { id: c.id, camera: c.camera, color: color(c.score), pending: c.score == null, selected: c.id === selected } }))));
