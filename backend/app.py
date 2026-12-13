@@ -1,0 +1,152 @@
+"""FastAPI app. Run: uv run uvicorn backend.app:app --host 0.0.0.0 --port 8000"""
+import shutil
+import tempfile
+from pathlib import Path
+from typing import List, Optional
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
+
+from . import clips, judge, pipeline, store  # noqa: E402
+
+app = FastAPI(title="Dashcam Reality Check")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+store.DATA.mkdir(parents=True, exist_ok=True)
+pipeline.mark_interrupted()
+
+MEDIA_KEYS = ("clip", "start", "real", "side_by_side", "cf_stack", "sc_stack", "catalog")
+
+
+def _media(rel):
+    return f"/media/{rel}" if rel else None
+
+
+def public(rec):
+    """Case record for clients: local /media URLs only (never Reactor's signed URLs)."""
+    out = {k: v for k, v in rec.items() if k not in ("start_file",)}
+    for k in MEDIA_KEYS:
+        if out.get(k):
+            out[k + "_url"] = _media(out[k])
+    variants = {}
+    for key, v in rec.get("variants", {}).items():
+        v = dict(v)
+        files = v.pop("files", None) or {}
+        v["video_url"] = _media(files.get("output.mp4"))
+        v["last_frame_url"] = _media(files.get("last_frame.png"))
+        v["result_url"] = _media(files.get("result.json"))
+        variants[key] = v
+    out["variants"] = variants
+    out["halted"] = pipeline.HALT["reason"]
+    return out
+
+
+@app.get("/health")
+def health():
+    import os
+    return {"ok": True, "ffmpeg": shutil.which("ffmpeg") is not None,
+            "reactor_key": bool(os.environ.get("REACTOR_API_KEY")), "judge_model": judge.model(),
+            "halted": pipeline.HALT["reason"]}
+
+
+@app.post("/cases")
+def create_case(
+    clip: UploadFile = File(...),
+    t0: float = Form(...),
+    seconds: int = Form(5),
+    lat: Optional[float] = Form(None),
+    lng: Optional[float] = Form(None),
+    crop: Optional[str] = Form(None),
+    source: Optional[str] = Form(None),
+):
+    suffix = Path(clip.filename or "clip.mp4").suffix or ".mp4"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir=store.DATA) as tmp:
+        shutil.copyfileobj(clip.file, tmp)
+    try:
+        rec = pipeline.create_case(tmp.name, t0, seconds, crop=crop or None, lat=lat, lng=lng,
+                                   source=source, filename=clip.filename)
+    except clips.ClipError as e:
+        Path(tmp.name).unlink(missing_ok=True)
+        raise HTTPException(400, str(e))
+    pipeline.submit_forecast(rec["id"])
+    return {"case_id": rec["id"]}
+
+
+@app.get("/cases")
+def list_cases():
+    return [{"id": c["id"], "status": c.get("status"), "stage": c.get("stage"), "score": c.get("score"),
+             "tags": c.get("tags"), "clip_name": c.get("clip_name"), "t0": c.get("t0"),
+             "start_url": _media(c.get("start")), "created": c.get("created")}
+            for c in reversed(store.all_cases())]
+
+
+def _get(cid):
+    rec = store.get(cid)
+    if not rec:
+        raise HTTPException(404, "no such case")
+    return rec
+
+
+@app.get("/cases/{cid}")
+def get_case(cid: str):
+    return public(_get(cid))
+
+
+class Actions(BaseModel):
+    actions: List[str] = []
+
+
+class Events(BaseModel):
+    events: List[str] = []
+
+
+@app.post("/cases/{cid}/counterfactuals")
+def counterfactuals(cid: str, body: Actions):
+    _get(cid)
+    try:
+        return {"variant_ids": pipeline.start_counterfactuals(cid, body.actions)}
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.post("/cases/{cid}/scenarios")
+def scenarios(cid: str, body: Optional[Events] = None):
+    _get(cid)
+    try:
+        return {"variant_ids": pipeline.start_scenarios(cid, body.events if body else None)}
+    except judge.JudgeError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/cases/{cid}/rerun")
+def rerun(cid: str):
+    rec = _get(cid)
+    if rec.get("status") in ("queued", "running"):
+        raise HTTPException(409, "case is already running")
+    store.update(cid, lambda r: r.update(status="queued", stage="queued", error=None, score=None, table=None))
+    pipeline.submit_forecast(cid)
+    return {"case_id": cid}
+
+
+@app.get("/stats")
+def stats():
+    return pipeline.stats()
+
+
+@app.get("/pins")
+def pins():
+    return pipeline.pins()
+
+
+@app.get("/export")
+def export():
+    return {"label": pipeline.LABEL, "cases": [public(c) for c in store.all_cases()]}
+
+
+app.mount("/media", StaticFiles(directory=store.DATA), name="media")
+app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent.parent / "web", html=True), name="web")

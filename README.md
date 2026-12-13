@@ -1,0 +1,64 @@
+# Dashcam Reality Check
+
+Tests a video world model (Reactor's **FastPAN2**) against real dashcam footage.
+
+1. **Forecast check**: pick a frame from a real clip. FastPAN2 predicts the next 5 to 10 seconds from that one still image and a text prompt. A vision LLM judge then scores the prediction against the footage that actually followed.
+2. **Counterfactual replay**: the same frame and seed, with a different action for the camera car ("brakes at 1 s", "brakes at 2 s", "steers left"). Each outcome is labelled `clear`, `close` or `contact`.
+3. **Scenario catalog**: rare variations of an ordinary scene, exported as `catalog.json`.
+4. **Accuracy table**: mean score by scene type, light and weather. **Map**: one pin per case, coloured by score.
+
+> Generated illustration - not evidence, not a safety assessment. This tool measures how often one world model's forecast matched real traffic in the cases tested. It does not validate any AV or ADAS system.
+
+## Setup
+
+Needs Python 3.10+ ([uv](https://docs.astral.sh/uv/)), plus `ffmpeg` and `ffprobe` on `PATH`.
+
+```bash
+uv venv --python 3.12 && uv pip install -r pyproject.toml
+cp .env.example .env    # add REACTOR_API_KEY (rk_...) and ANTHROPIC_API_KEY
+```
+
+The judge uses Claude (`JUDGE_MODEL`, default `claude-opus-5-5`). `ANTHROPIC_API_KEY` in `.env` works, and so does a profile from `ant auth login`.
+
+## Run
+
+```bash
+# 1. one generation from the command line
+.venv/bin/python -m backend.reactor_client data/some_case/start.png "Forward-facing dashcam view ..." --out data/test
+
+# 2-3. forecast check end to end, no server
+.venv/bin/python -m backend.cli forecast ~/clips/drive.mp4 --t0 12 --seconds 5 --source "own dashcam"
+
+# 4. server + web page at http://localhost:8000
+.venv/bin/uvicorn backend.app:app --host 0.0.0.0 --port 8000
+```
+
+## How a forecast is built and scored
+
+- `clips.py` uses one shared ffmpeg filter (`scale=1248:704:force_original_aspect_ratio=increase,crop=1248:704`) for both `start.png` and the real continuation `real.mp4` (24 fps, no audio), so the two match frame for frame. If the dashcam burns in a timestamp or logo, pass `crop` (`w:h:x:y`). The crop is applied before scaling.
+- **Prompts never leak the answer.** The forecast prompt holds only the visible scene and the camera car's own action. The judge reads that action from 6 frames of the real clip and is told never to mention other road users. What other road users do next is what the forecast is tested on.
+- The judge answers the same fixed questions about each clip: lead vehicle, crossing agents, oncoming/side traffic, ego motion, signal state, and end state. It then compares the two final frames. **Score = 100 × (matching answers + end-state match) / (questions answered + 1).** A question answered "not visible" for both clips is skipped. The UI shows each question with a tick or a cross.
+- Counterfactuals reuse the forecast's FastPAN2 caption. The judge edits only the camera car's actions and camera motion, the edit is checked (key order unchanged, event times cover 0 to N seconds with no gaps), and it is resubmitted in `raw` mode with the **same seed**. If the edit fails, the run falls back to rewrite mode with the same seed, and the UI says so.
+
+## Rules the code enforces
+
+- `REACTOR_API_KEY` stays in the backend `.env` only. It is never sent to the presigned URLs, the web page or a mobile app.
+- `POST /generations` is never retried. At most 3 generations run at once, with at most 10 created per minute. A `402` stops all generation until the server restarts.
+- All three result files (`output.mp4`, `last_frame.png`, `result.json`) are saved at once to `data/<case>/<variant>/`, because Reactor deletes them after 48 h. Clients only ever see local `/media/...` URLs.
+- `rewrite_status: fallback_raw` triggers one fresh generation with the next seed.
+- Moderated prompts show a plain "rephrase neutrally" message. Outcome wording stays neutral.
+
+## Footage
+
+Use only footage you have the right to use: your own dashcam clips or openly licensed datasets. Each case records its `source`. **Blur faces and number plates before posting any clip publicly.** For demos, prefer clips where none are readable.
+
+## API
+
+| Endpoint | |
+|---|---|
+| `POST /cases` | multipart `clip`, `t0`, `seconds`, `source`, optional `lat`, `lng`, `crop` → `{case_id}` |
+| `GET /cases`, `GET /cases/{id}` | list / status, media URLs, score table |
+| `POST /cases/{id}/counterfactuals` | `{"actions": [...]}` (max 3) |
+| `POST /cases/{id}/scenarios` | `{"events": [...]}` or empty to let the judge propose 3 |
+| `POST /cases/{id}/rerun` | re-run a failed forecast |
+| `GET /stats`, `GET /pins`, `GET /export` | accuracy groups, map pins, full dataset |

@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashcam Reality Check</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#2a2f3a; --text:#e7e9ee; --dim:#8b93a3; --accent:#5aa9ff;
+          --ok:#3ccf8e; --bad:#ff6b6b; --warn:#ffb648; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:16px 24px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .tag { color:var(--warn); font-size:12px; }
+  nav { display:flex; gap:4px; padding:8px 24px; border-bottom:1px solid var(--line); }
+  nav button { background:none; border:0; color:var(--dim); padding:8px 12px; border-radius:6px; cursor:pointer; font:inherit; }
+  nav button.on { background:var(--panel); color:var(--text); }
+  main { padding:20px 24px; max-width:1400px; margin:0 auto; }
+  section { display:none; } section.on { display:block; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .row { display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start; }
+  .col { flex:1 1 380px; min-width:0; }
+  label { display:block; color:var(--dim); font-size:12px; margin:10px 0 4px; }
+  input[type=text], input[type=number], select { width:100%; background:#0c0e12; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px; font:inherit; }
+  button.btn { background:var(--accent); color:#041222; border:0; border-radius:6px; padding:9px 14px; font:inherit; font-weight:600; cursor:pointer; }
+  button.btn.ghost { background:none; color:var(--text); border:1px solid var(--line); }
+  button.btn:disabled { opacity:.45; cursor:default; }
+  video, img.frame { width:100%; border-radius:8px; background:#000; display:block; }
+  .notice { font-size:12px; color:var(--warn); margin-top:6px; }
+  .muted { color:var(--dim); }
+  .err { color:var(--bad); }
+  .score { font-size:56px; font-weight:700; line-height:1; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:500; font-size:12px; }
+  .ok { color:var(--ok); } .x { color:var(--bad); }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; border:1px solid var(--line); color:var(--dim); }
+  .pill.clear { color:var(--ok); border-color:var(--ok); } .pill.close { color:var(--warn); border-color:var(--warn); } .pill.contact { color:var(--bad); border-color:var(--bad); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+  .card { background:#0c0e12; border:1px solid var(--line); border-radius:8px; overflow:hidden; cursor:pointer; }
+  .card img { width:100%; aspect-ratio:1248/704; object-fit:cover; display:block; }
+  .card div { padding:8px 10px; font-size:12px; }
+  .variants { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-top:12px; }
+  .variant { background:#0c0e12; border:1px solid var(--line); border-radius:8px; padding:10px; }
+  #pickmap { height:220px; border-radius:8px; }
+  details summary { cursor:pointer; color:var(--dim); font-size:12px; }
+  pre { white-space:pre-wrap; word-break:break-word; font-size:12px; color:var(--dim); background:#0c0e12; padding:8px; border-radius:6px; max-height:220px; overflow:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dashcam Reality Check</h1>
+  <span class="muted">FastPAN2 forecasts scored against what really happened next</span>
+  <span class="tag">Generated illustration - not evidence, not a safety assessment.</span>
+</header>
+<nav>
+  <button data-tab="upload" class="on">New case</button>
+  <button data-tab="cases">Cases</button>
+  <button data-tab="case" id="caseTabBtn">Case view</button>
+  <button data-tab="stats">Accuracy</button>
+  <button data-tab="map">Map</button>
+</nav>
+<main>
+
+<!-- 1. Upload -->
+<section id="upload" class="on">
+  <div class="row">
+    <div class="col panel">
+      <label>Dashcam clip (your own footage or an openly licensed dataset)</label>
+      <input type="file" id="file" accept="video/*">
+      <div style="margin-top:12px"><video id="player" controls muted playsinline></video></div>
+      <div class="row" style="margin-top:12px; align-items:center">
+        <button class="btn ghost" id="useFrame" disabled>Use this frame</button>
+        <span id="t0label" class="muted">No frame picked</span>
+      </div>
+    </div>
+    <div class="col panel" style="flex:0 1 380px">
+      <label>Forecast length</label>
+      <select id="seconds"><option value="5">5 seconds</option><option value="10">10 seconds</option></select>
+      <label>Clip source (required: where it came from, licence)</label>
+      <input type="text" id="source" placeholder="e.g. own dashcam, 2026-12-10">
+      <label>Crop before scaling, optional (ffmpeg w:h:x:y, removes burned-in text)</label>
+      <input type="text" id="crop" placeholder="e.g. iw:ih*0.88:0:0">
+      <label>Location, optional: click the map</label>
+      <div id="pickmap"></div>
+      <div class="muted" id="latlng" style="font-size:12px;margin-top:4px">No location</div>
+      <div style="margin-top:14px"><button class="btn" id="submit" disabled>Run forecast check</button></div>
+      <div id="uploadMsg" style="margin-top:8px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Cases list -->
+<section id="cases"><div class="panel"><div class="grid" id="caseGrid"></div></div></section>
+
+<!-- 2. Case view -->
+<section id="case">
+  <div id="caseEmpty" class="panel muted">Pick a case from the Cases tab.</div>
+  <div id="caseBody" style="display:none">
+    <div class="panel">
+      <div class="row" style="align-items:center; justify-content:space-between">
+        <div><div class="muted" id="caseMeta"></div><div id="caseStatus"></div></div>
+        <div style="text-align:right"><div class="score" id="caseScore">-</div><div class="muted">forecast score</div></div>
+      </div>
+      <div id="caseWarn" class="notice"></div>
+    </div>
+    <div class="panel">
+      <div class="row"><div class="col"><b>Predicted</b> <span class="muted">(FastPAN2)</span></div><div class="col"><b>Real</b> <span class="muted">(what happened)</span></div></div>
+      <video id="sbs" controls muted loop playsinline style="margin-top:8px"></video>
+      <div id="sbsPending" class="muted"></div>
+      <div class="notice">Generated illustration - not evidence, not a safety assessment.</div>
+    </div>
+    <div class="row">
+      <div class="col panel">
+        <b>Where prediction and reality diverged</b>
+        <table style="margin-top:8px"><thead><tr><th></th><th>Question</th><th>Predicted</th><th>Real</th></tr></thead><tbody id="tableBody"></tbody></table>
+      </div>
+      <div class="col panel">
+        <b>Ego action used</b> <span class="muted">(the only behaviour given to the model)</span>
+        <p id="egoAction"></p>
+        <b>Start frame</b>
+        <img class="frame" id="startFrame" style="margin-top:6px">
+        <details style="margin-top:10px"><summary>Prompt and FastPAN2 caption</summary><pre id="promptPre"></pre><pre id="captionPre"></pre></details>
+      </div>
+    </div>
+
+    <!-- 3. Counterfactuals -->
+    <div class="panel">
+      <b>Counterfactual replay</b> <span class="muted">Same start frame, same seed, only the camera car's action changes.</span>
+      <div class="row" style="margin-top:8px">
+        <div class="col"><input type="text" class="cfIn" value="brakes firmly at 1 second"></div>
+        <div class="col"><input type="text" class="cfIn" value="brakes firmly at 2 seconds"></div>
+        <div class="col"><input type="text" class="cfIn" value="steers into the left lane at 1 second"></div>
+      </div>
+      <div style="margin-top:10px"><button class="btn" id="cfBtn">Generate counterfactuals</button> <span id="cfMsg"></span></div>
+      <video id="cfStack" controls muted loop playsinline style="display:none;margin-top:12px"></video>
+      <div class="variants" id="cfList"></div>
+      <div class="notice">Illustration - not a prediction of what would have happened.</div>
+    </div>
+
+    <!-- Scenario catalog -->
+    <div class="panel">
+      <b>Scenario catalog</b> <span class="muted">Rare variations of this scene. Leave blank and the judge proposes three.</span>
+      <div class="row" style="margin-top:8px">
+        <div class="col"><input type="text" class="scIn" placeholder="At about 2 seconds a pedestrian steps off the right kerb into the lane ahead"></div>
+        <div class="col"><input type="text" class="scIn" placeholder="(optional)"></div>
+        <div class="col"><input type="text" class="scIn" placeholder="(optional)"></div>
+      </div>
+      <div style="margin-top:10px"><button class="btn" id="scBtn">Generate scenarios</button> <span id="scMsg"></span> <a id="catLink" style="display:none;color:var(--accent)" target="_blank">catalog.json</a></div>
+      <div class="variants" id="scList"></div>
+      <div class="notice">Generated illustration - not evidence, not a safety assessment.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Accuracy -->
+<section id="stats">
+  <div class="panel">
+    <b>Where this world model can and cannot be trusted on the road</b>
+    <p class="muted">Mean forecast score per group, over the cases tested here. This measures one world model's forecasts against real traffic. It does not validate any AV or ADAS system.</p>
+    <div id="statsBody"></div>
+  </div>
+</section>
+
+<!-- 5. Map -->
+<section id="map"><div class="panel"><div id="mapEl" style="height:520px;border-radius:10px"></div><p class="muted">Pins are coloured by forecast score: red low, green high.</p></div></section>
+</main>
+
+<script>
+const API = location.protocol.startsWith('http') ? '' : (window.API_URL || 'http://localhost:8000');
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const OSM = { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' } },
+  layers: [{ id: 'osm', type: 'raster', source: 'osm' }] };
+
+async function api(path, opts) {
+  const r = await fetch(API + path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || r.statusText);
+  return body;
+}
+
+// ---- tabs
+let bigMap = null;
+function show(tab) {
+  $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  $$('main > section').forEach(s => s.classList.toggle('on', s.id === tab));
+  if (tab === 'cases') loadCases();
+  if (tab === 'stats') loadStats();
+  if (tab === 'map') loadMap();
+  if (tab === 'upload' && pickMap) pickMap.resize();
+}
+$$('nav button').forEach(b => b.onclick = () => show(b.dataset.tab));
+
+// ---- 1. upload
+let file = null, t0 = null, loc = null, pickMap = null, pickMarker = null;
+$('#file').onchange = e => {
+  file = e.target.files[0]; t0 = null;
+  if (!file) return;
+  $('#player').src = URL.createObjectURL(file);
+  $('#useFrame').disabled = false; $('#t0label').textContent = 'Scrub to the moment, then "Use this frame"';
+  updateSubmit();
+};
+$('#useFrame').onclick = () => {
+  const p = $('#player'), secs = +$('#seconds').value;
+  t0 = +p.currentTime.toFixed(2);
+  const left = p.duration - t0;
+  $('#t0label').innerHTML = left + 0.05 < secs
+    ? `<span class="err">t0 = ${t0}s leaves only ${left.toFixed(1)}s of real footage; need ${secs}s</span>`
+    : `t0 = <b>${t0}s</b> (real continuation ${t0}s to ${(t0 + secs).toFixed(1)}s)`;
+  updateSubmit();
+};
+$('#seconds').onchange = () => { if (t0 !== null) $('#useFrame').onclick(); };
+$('#source').oninput = updateSubmit;
+function updateSubmit() {
+  const p = $('#player');
+  const ok = file && t0 !== null && $('#source').value.trim() && (p.duration - t0 + 0.05 >= +$('#seconds').value);
+  $('#submit').disabled = !ok;
+}
+pickMap = new maplibregl.Map({ container: 'pickmap', style: OSM, center: [-122.42, 37.77], zoom: 10 });
+pickMap.on('click', e => {
+  loc = e.lngLat;
+  if (!pickMarker) pickMarker = new maplibregl.Marker().setLngLat(loc).addTo(pickMap); else pickMarker.setLngLat(loc);
+  $('#latlng').textContent = `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`;
+});
+$('#submit').onclick = async () => {
+  const fd = new FormData();
+  fd.append('clip', file); fd.append('t0', t0); fd.append('seconds', $('#seconds').value);
+  fd.append('source', $('#source').value.trim());
+  if ($('#crop').value.trim()) fd.append('crop', $('#crop').value.trim());
+  if (loc) { fd.append('lat', loc.lat); fd.append('lng', loc.lng); }
+  $('#submit').disabled = true; $('#uploadMsg').innerHTML = '<span class="muted">Uploading and extracting...</span>';
+  try {
+    const { case_id } = await api('/cases', { method: 'POST', body: fd });
+    $('#uploadMsg').textContent = '';
+    openCase(case_id);
+  } catch (e) { $('#uploadMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; updateSubmit(); }
+};
+
+// ---- cases list
+async function loadCases() {
+  const list = await api('/cases');
+  $('#caseGrid').innerHTML = list.length ? list.map(c => `
+    <div class="card" data-id="${esc(c.id)}"><img src="${esc(c.start_url)}" loading="lazy">
+      <div><b>${c.score ?? '-'}</b> &middot; ${esc(c.status)}${c.tags ? ' &middot; ' + esc(c.tags.scene_type) + ', ' + esc(c.tags.light) : ''}
+      <br><span class="muted">${esc(c.clip_name || '')} @ ${c.t0}s</span></div></div>`).join('')
+    : '<span class="muted">No cases yet.</span>';
+  $$('.card').forEach(el => el.onclick = () => openCase(el.dataset.id));
+}
+
+// ---- 2. case view
+let current = null, timer = null, shown = {};
+function openCase(id) { current = id; shown = {}; show('case'); refresh(); }
+async function refresh() {
+  clearTimeout(timer);
+  if (!current) return;
+  let c;
+  try { c = await api('/cases/' + current); } catch (e) { $('#caseStatus').innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
+  render(c);
+  const busy = ['queued', 'running'].includes(c.status) ||
+    Object.values(c.variants).some(v => !['done', 'failed'].includes(v.status));
+  if (busy) timer = setTimeout(refresh, 5000);
+}
+function setVideo(el, url) { if (url && shown[el.id] !== url) { el.src = url; shown[el.id] = url; } el.style.display = url ? '' : 'none'; }
+function render(c) {
+  $('#caseEmpty').style.display = 'none'; $('#caseBody').style.display = '';
+  const tags = c.tags ? `${c.tags.scene_type} · ${c.tags.light} · ${c.tags.weather}` : '';
+  $('#caseMeta').textContent = `${c.id} · ${c.clip_name || ''} @ ${c.t0}s for ${c.seconds}s · ${tags} · source: ${c.source}`;
+  const f = c.variants.forecast || {};
+  $('#caseStatus').innerHTML = c.status === 'failed' ? `<span class="err">Failed: ${esc(c.error)}</span>`
+    : c.status === 'done' ? '<span class="ok">Done</span>'
+    : `<span class="muted">${esc(c.stage)}${f.gen_status ? ' · FastPAN2: ' + esc(f.gen_status) : ''}...</span>`;
+  if (c.halted) $('#caseStatus').innerHTML += `<div class="err">${esc(c.halted)}</div>`;
+  $('#caseWarn').textContent = [c.warning, f.note].filter(Boolean).join(' ');
+  $('#caseScore').textContent = c.score ?? '-';
+  setVideo($('#sbs'), c.side_by_side_url);
+  $('#sbsPending').textContent = c.side_by_side_url ? '' : 'Side-by-side appears when the forecast is scored.';
+  $('#tableBody').innerHTML = (c.table || []).map(r => `<tr>
+    <td>${r.skipped ? '<span class="muted">-</span>' : r.match ? '<span class="ok">&#10003;</span>' : '<span class="x">&#10007;</span>'}</td>
+    <td>${esc(r.question.replace(/_/g, ' '))}</td><td>${esc(r.predicted)}</td><td>${esc(r.real)}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">Not scored yet.</td></tr>';
+  $('#egoAction').textContent = c.ego_action || '...';
+  if (shown.start !== c.start_url) { $('#startFrame').src = c.start_url; shown.start = c.start_url; }
+  $('#promptPre').textContent = f.prompt ? `prompt (${f.prompt_mode}, seed ${f.seed}):\n${f.prompt}` : '';
+  $('#captionPre').textContent = f.caption ? `caption (rewrite_status: ${f.rewrite_status}):\n${typeof f.caption === 'string' ? f.caption : JSON.stringify(f.caption)}` : '';
+  $('#cfBtn').disabled = !['scoring', 'done'].includes(f.status);
+  renderVariants(c, 'cf', '#cfList'); renderVariants(c, 'sc', '#scList');
+  setVideo($('#cfStack'), c.cf_stack_url);
+  const cat = $('#catLink'); cat.style.display = c.catalog_url ? '' : 'none'; if (c.catalog_url) cat.href = c.catalog_url;
+}
+function renderVariants(c, prefix, sel) {
+  const vs = Object.entries(c.variants).filter(([k]) => k.startsWith(prefix)).sort();
+  $(sel).innerHTML = vs.map(([k, v]) => `<div class="variant">
+    <div><b>${esc(v.label)}</b> ${v.outcome ? `<span class="pill ${esc(v.outcome)}">${esc(v.outcome)}</span>` : ''}</div>
+    ${v.video_url ? `<video src="${esc(v.video_url)}" controls muted loop playsinline style="margin-top:8px"></video>` : ''}
+    <div class="muted" style="margin-top:6px">${v.status === 'failed' ? `<span class="err">${esc(v.error)}</span>`
+      : v.status === 'done' ? esc(v.outcome_note || '') : esc(v.status) + (v.gen_status ? ' · ' + esc(v.gen_status) : '') + '...'}</div>
+    ${v.note ? `<div class="notice">${esc(v.note)}</div>` : ''}
+    ${v.prompt_mode ? `<div class="muted" style="font-size:11px">${esc(v.prompt_mode)} mode · seed ${v.seed}</div>` : ''}</div>`).join('');
+}
+$('#cfBtn').onclick = async () => {
+  const actions = $$('.cfIn').map(i => i.value.trim()).filter(Boolean);
+  $('#cfMsg').textContent = '';
+  try { await api(`/cases/${current}/counterfactuals`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ actions }) }); refresh(); }
+  catch (e) { $('#cfMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+};
+$('#scBtn').onclick = async () => {
+  const events = $$('.scIn').map(i => i.value.trim()).filter(Boolean);
+  $('#scMsg').innerHTML = '<span class="muted">Starting...</span>'; $('#scBtn').disabled = true;
+  try { await api(`/cases/${current}/scenarios`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events }) }); $('#scMsg').textContent = ''; refresh(); }
+  catch (e) { $('#scMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  $('#scBtn').disabled = false;
+};
+
+// ---- 4. accuracy
+async function loadStats() {
+  const s = await api('/stats');
+  const block = (title, groups) => `<h3 style="margin:18px 0 6px">${title}</h3><table><thead><tr><th>Group</th><th>Cases</th><th>Mean score</th><th></th></tr></thead><tbody>
+    ${Object.entries(groups).map(([k, g]) => `<tr><td>${esc(k)}</td><td>${g.count}</td><td><b>${g.mean_score ?? '-'}</b></td>
+    <td style="width:45%"><div style="height:8px;border-radius:4px;background:${color(g.mean_score)};width:${g.mean_score || 0}%"></div></td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">No scored cases.</td></tr>'}</tbody></table>`;
+  $('#statsBody').innerHTML = `<div class="score">${s.overall.mean_score ?? '-'}</div><div class="muted">mean over ${s.overall.count} scored cases</div>`
+    + block('By scene type', s.scene_type) + block('By light', s.light) + block('By weather', s.weather);
+}
+function color(score) {
+  if (score == null) return '#555';
+  const t = Math.max(0, Math.min(1, score / 100));
+  return `hsl(${Math.round(t * 130)}, 70%, 50%)`;
+}
+
+// ---- 5. map
+let pinMarkers = [];
+async function loadMap() {
+  if (!bigMap) bigMap = new maplibregl.Map({ container: 'mapEl', style: OSM, center: [-122.42, 37.77], zoom: 9 });
+  setTimeout(() => bigMap.resize(), 50);
+  const pins = await api('/pins');
+  pinMarkers.forEach(m => m.remove()); pinMarkers = [];
+  const b = new maplibregl.LngLatBounds();
+  pins.forEach(p => {
+    const el = document.createElement('div');
+    el.style.cssText = `width:16px;height:16px;border-radius:50%;border:2px solid #fff;cursor:pointer;background:${color(p.score)}`;
+    el.onclick = () => openCase(p.case_id);
+    pinMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat])
+      .setPopup(new maplibregl.Popup({ offset: 10 }).setText(`${p.scene_type || ''}: ${p.score ?? '-'}`)).addTo(bigMap));
+    b.extend([p.lng, p.lat]);
+  });
+  if (pins.length) bigMap.fitBounds(b, { padding: 60, maxZoom: 14 });
+}
+</script>
+</body>
+</html>
