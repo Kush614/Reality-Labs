@@ -227,17 +227,27 @@ def submit_forecast(cid):
     return EXEC.submit(run_forecast, cid)
 
 
+_SIDE = ThreadPoolExecutor(max_workers=12)  # judge calls and map lookups that can overlap with each other
+
+
 def run_forecast(cid):
+    """Only the generation waits on the judge's scene description; everything else runs alongside it."""
     try:
+        t_start = time.time()
+        times = {}
         store.update(cid, lambda r: r.update(status="running", stage="describing"))
         rc._headers()  # no Reactor key: fail before spending any judge calls
-        mapctx.tag_case(cid)
+        _SIDE.submit(mapctx.tag_case, cid)  # map context never blocks the forecast
         rec = store.get(cid)
-        scene = judge.describe_scene(store.absp(rec["start"]), rec.get("camera", "car"))
+        cam = rec.get("camera", "car")
         real_frames = _frames(cid, rec["real"], "frames_real")
-        ego = judge.ego_action(real_frames, rec.get("camera", "car"))
-        # Forecast prompt: visible scene + the camera car's own action only. Never other road users' future.
-        prompt = build_prompt(scene["scene"], ego, camera=rec.get("camera", "car"))
+        f_scene = _SIDE.submit(judge.describe_scene, store.absp(rec["start"]), cam)
+        f_ego = _SIDE.submit(judge.ego_action, real_frames, cam)
+        f_real = _SIDE.submit(judge.answer_questions, real_frames, cam)  # scored while the forecast generates
+        scene, ego = f_scene.result(), f_ego.result()
+        times["describe_s"] = round(time.time() - t_start, 1)
+        # Forecast prompt: visible scene + the camera's own action only. Never other road users' future.
+        prompt = build_prompt(scene["scene"], ego, camera=cam)
 
         def save_scene(r):
             r["scene"] = scene
@@ -250,18 +260,26 @@ def run_forecast(cid):
                 r["warning"] = "Burned-in text or logo detected: re-run this clip with a crop to remove it."
         store.update(cid, save_scene)
 
+        t_gen = time.time()
         res = _generate(cid, "forecast", prompt, DEFAULT_SEED, "rewrite", rec["seconds"])
+        times["generate_s"] = round(time.time() - t_gen, 1)
         _set_variant(cid, "forecast", status="scoring", **res)
         store.update(cid, lambda r: r.update(stage="scoring"))
 
+        t_score = time.time()
         pred = res["files"]["output.mp4"]
         pred_frames = _frames(cid, pred, "frames_pred")
-        result = scoring.score_forecast(pred_frames, real_frames, rec.get("camera", "car"))
-        sbs = clips.stack([store.absp(pred), store.absp(rec["real"])], store.case_dir(cid) / "side_by_side.mp4")
+        f_pred = _SIDE.submit(judge.answer_questions, pred_frames, cam)
+        f_end = _SIDE.submit(judge.compare_end_states, pred_frames[-1], real_frames[-1], cam)
+        f_sbs = _SIDE.submit(clips.stack, [store.absp(pred), store.absp(rec["real"])], store.case_dir(cid) / "side_by_side.mp4")
+        result = scoring.build_table(f_pred.result(), f_real.result(), f_end.result(), cam)
+        sbs = f_sbs.result()
+        times["score_s"] = round(time.time() - t_score, 1)
+        times["total_s"] = round(time.time() - t_start, 1)
 
         def done(r):
             r.update(score=result["score"], table=result["table"], side_by_side=store.rel(sbs),
-                     status="done", stage="done", error=None)
+                     status="done", stage="done", error=None, timings=times)
             r["variants"]["forecast"]["status"] = "done"
         store.update(cid, done)
     except Exception as e:
