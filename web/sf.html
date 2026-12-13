@@ -140,6 +140,11 @@ async function poll() {
     document.getElementById('dot').classList.remove('off');
     document.getElementById('updated').textContent = `live · updated ${new Date().toLocaleTimeString()}`;
     if (!first && fresh.length) flash();
+    if (first && cases.length && !params.get('case')) {  // zoom to where the clips are
+      const lngs = cases.map(c => c.lng), lats = cases.map(c => c.lat);
+      const fit = () => map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 120, maxZoom: 15, duration: 0 });
+      ready ? fit() : map.once('load', fit);
+    }
     if (first && params.get('case')) openCase(params.get('case'));
     else if (selected) openCase(selected, true);
     first = false;

@@ -8,9 +8,8 @@ import time
 
 import requests
 
-OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
-            "https://overpass.kumi.systems/api/interpreter",
-            "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
 UA = {"User-Agent": "reality-check-eval/0.1 (world-model evaluation; low volume)"}
 ROAD_RANK = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential",
              "living_street", "service"]
@@ -36,6 +35,10 @@ def context(lat, lng, radius=30):
             r = requests.post(url, data={"data": q}, headers=UA, timeout=25)
             r.raise_for_status()
             data = r.json()
+            if data.get("remark") and not data.get("elements"):  # busy/timeout answer, not an empty result
+                errors.append(f"{url.split('/')[2]}: {data['remark'][:60]}")
+                data = None
+                continue
             break
         except (requests.RequestException, ValueError) as e:
             errors.append(f"{url.split('/')[2]}: {type(e).__name__}")

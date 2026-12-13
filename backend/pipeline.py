@@ -487,7 +487,8 @@ def _map_road(c):
     m = c.get("map_context") or {}
     if not m or m.get("error"):
         return "no map data" if c.get("lat") is not None else "no pin"
-    if m.get("on_footway"):
+    # A footway (sidewalk, crosswalk) only describes where a ROBOT is; car pins at intersections sit next to crosswalks.
+    if m.get("on_footway") and (c.get("camera") == "robot" or not m.get("nearest_road")):
         return "footway"
     return m.get("nearest_road") or "no road within 30 m"
 
