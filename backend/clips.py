@@ -3,6 +3,7 @@
 All model-facing outputs are 1248x704, matching FastPAN2's fixed output.
 """
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -39,6 +40,30 @@ def probe(path):
     if not video:
         raise ClipError("no video stream in file")
     return {"duration": float(info["format"]["duration"]), "width": video.get("width"), "height": video.get("height")}
+
+
+_ISO6709 = re.compile(r"^([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)")
+_LOC_TAGS = ("com.apple.quicktime.location.iso6709", "location", "location-eng")
+
+
+def video_location(path):
+    """Where the clip was filmed, from the file's own metadata (iPhone .mov, Android .mp4): (lat, lng) or None."""
+    try:
+        info = json.loads(_run([FFPROBE, "-v", "error", "-show_entries", "format_tags:stream_tags",
+                                "-of", "json", str(path)]))
+    except (ClipError, ValueError):
+        return None
+    tags = {}
+    for src in [info.get("format") or {}] + (info.get("streams") or []):
+        for k, v in (src.get("tags") or {}).items():
+            tags.setdefault(k.lower(), str(v))
+    for key in _LOC_TAGS:
+        m = _ISO6709.match(tags.get(key, "").strip())
+        if m:
+            lat, lng = float(m[1]), float(m[2])
+            if -90 <= lat <= 90 and -180 <= lng <= 180 and (lat, lng) != (0.0, 0.0):
+                return lat, lng
+    return None
 
 
 def extract(clip, t0, seconds, out_dir, crop=None):

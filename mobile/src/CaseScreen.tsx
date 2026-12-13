@@ -1,8 +1,9 @@
-// Screen 2: poll the case, then show the side-by-side and the score.
+// Screen 2: poll the case, show the side-by-side and the score, where it was filmed, and "what if" replays.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import MapView, { Marker } from 'react-native-maps';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { Case, getCase, media } from './api';
+import { Case, getCase, media, startWhatIfs, Variant } from './api';
 
 const STAGES: Record<string, string> = {
   queued: 'Waiting in the queue',
@@ -11,44 +12,76 @@ const STAGES: Record<string, string> = {
   scoring: 'Comparing prediction with reality',
 };
 
-function SideBySide({ url }: { url: string }) {
+// Same wording as the backend's default actions: explicit timing makes the replays actually differ.
+const PRESETS = [
+  { title: 'Brake at 1 s', action: 'begins braking firmly at 1 second and stops by 3 seconds' },
+  { title: 'Brake at 2 s', action: 'begins braking firmly at 2 seconds and stops by 4 seconds' },
+  { title: 'Change lane left', action: 'steers smoothly into the left lane starting at 1 second and keeps going' },
+];
+const titleOf = (action: string) => PRESETS.find(p => p.action === action)?.title ?? action;
+
+const OUTCOME_COLOR: Record<string, string> = { clear: '#30d158', close: '#ffd60a', contact: '#ff453a' };
+const SOURCE_TEXT: Record<string, string> = {
+  'video file': 'from the location saved in the video',
+  'photos library': "from the video's location in Photos",
+  'phone location at upload': 'where the phone was at upload (not read from the video)',
+};
+const TERMINAL = ['done', 'failed'];
+
+function Loop({ url, aspect }: { url: string; aspect: number }) {
   const player = useVideoPlayer(url, p => { p.loop = true; p.muted = true; p.play(); });
-  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />;
+  return <VideoView player={player} style={{ width: '100%', aspectRatio: aspect, backgroundColor: '#000' }} contentFit="contain" nativeControls={false} />;
+}
+
+function Labels({ names }: { names: string[] }) {
+  return (
+    <View style={st.labels} pointerEvents="none">
+      {names.map((n, i) => <Text key={i} style={st.tag} numberOfLines={1}>{n}</Text>)}
+    </View>
+  );
 }
 
 export default function CaseScreen({ id, back }: { id: string; back: () => void }) {
   const [c, setC] = useState<Case | null>(null);
   const [netErr, setNetErr] = useState<string | null>(null);
+  const [poll, setPoll] = useState(0);              // bump to restart polling after starting what-ifs
+  const [chosen, setChosen] = useState<boolean[]>([true, true, true]);
+  const [event, setEvent] = useState('');
+  const [starting, setStarting] = useState(false);
+  const [editing, setEditing] = useState(false);    // show the form again after a finished run
+  const [playing, setPlaying] = useState<string | null>(null); // one what-if on its own, else all side by side
 
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
+    const tick = async () => {
       try {
         const next = await getCase(id);
         if (!alive) return;
         setC(next);
         setNetErr(null);
-        if (next.status === 'queued' || next.status === 'running') timer = setTimeout(poll, 5000);
+        const busy = next.status === 'queued' || next.status === 'running' ||
+          Object.values(next.variants).some(v => !TERMINAL.includes(v.status)) ||
+          (Object.keys(next.variants).filter(k => k.startsWith('cf')).length > 1 && !next.cf_stack_url &&
+            Object.entries(next.variants).filter(([k, v]) => k.startsWith('cf') && v.status === 'done').length > 1);
+        if (busy) timer = setTimeout(tick, 5000);
       } catch (e: any) {
         if (!alive) return;
         setNetErr(e.message);
-        timer = setTimeout(poll, 5000);
+        timer = setTimeout(tick, 5000);
       }
     };
-    poll();
+    tick();
     return () => { alive = false; clearTimeout(timer); };
-  }, [id]);
+  }, [id, poll]);
 
-  const done = c?.status === 'done' && c.side_by_side_url;
-
-  return (
-    <View style={st.fill}>
-      {done ? <SideBySide url={media(c!.side_by_side_url)!} /> : (
+  if (!c || c.status !== 'done' || !c.side_by_side_url) {
+    return (
+      <View style={st.fill}>
         <View style={st.center}>
           {c?.status === 'failed' ? (
             <>
-              <Text style={st.big}>Couldn't finish this one</Text>
+              <Text style={st.big}>{"Couldn't finish this one"}</Text>
               <Text style={st.sub}>{c.error}</Text>
             </>
           ) : (
@@ -56,28 +89,132 @@ export default function CaseScreen({ id, back }: { id: string; back: () => void 
               <ActivityIndicator color="#fff" size="large" />
               <Text style={st.big}>{STAGES[c?.stage ?? 'queued'] ?? 'Working'}...</Text>
               <Text style={st.sub}>Usually under two minutes. This screen updates by itself.</Text>
-              {netErr ? <Text style={st.err}>Can't reach the server: {netErr}</Text> : null}
+              {netErr ? <Text style={st.err}>{`Can't reach the server: ${netErr}`}</Text> : null}
             </>
           )}
         </View>
-      )}
+        <Pressable style={st.back} onPress={back}><Text style={st.backText}>New clip</Text></Pressable>
+      </View>
+    );
+  }
 
-      {done ? (
-        <>
-          <View style={st.labels} pointerEvents="none">
-            <Text style={st.tag}>PREDICTED</Text>
-            <Text style={st.tag}>REAL</Text>
-          </View>
+  const whatIfs = Object.entries(c.variants).filter(([k]) => k.startsWith('cf')).sort(([a], [b]) => a.localeCompare(b));
+  const running = whatIfs.some(([, v]) => !TERMINAL.includes(v.status));
+  const doneIfs = whatIfs.filter(([, v]) => v.status === 'done');
+  const showForm = editing || whatIfs.length === 0;
+  const single = playing ? c.variants[playing] : null;
+  const stackUrl = doneIfs.length === 1 ? doneIfs[0][1].video_url : c.cf_stack_url;
+
+  const run = async () => {
+    const actions = PRESETS.filter((_, i) => chosen[i]).map(p => p.action);
+    if (!actions.length) return;
+    setStarting(true);
+    try {
+      await startWhatIfs(c.id, actions, event);
+      setEditing(false);
+      setPlaying(null);
+      setPoll(n => n + 1);
+    } catch (e: any) {
+      Alert.alert('Could not start the what-ifs', e.message);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return (
+    <View style={st.fill}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 30 }}>
+        <View style={{ paddingTop: 50 }}>
+          <Loop url={media(c.side_by_side_url)!} aspect={2496 / 704} />
+          <Labels names={['PREDICTED', 'REAL']} />
           <View style={st.scoreBox} pointerEvents="none">
-            <Text style={st.score}>{c!.score}</Text>
+            <Text style={st.score}>{c.score}</Text>
             <Text style={st.scoreLabel}>match score</Text>
           </View>
-          <Text style={st.disclaimer} pointerEvents="none">Generated illustration - not evidence, not a safety assessment.</Text>
-        </>
-      ) : null}
+        </View>
+        <Text style={st.disclaimer}>Generated illustration - not evidence, not a safety assessment.</Text>
 
+        <View style={st.section}>
+          <Text style={st.h2}>Where it was filmed</Text>
+          {c.lat != null && c.lng != null ? (
+            <>
+              <Text style={st.sub2}>{SOURCE_TEXT[c.location_source ?? ''] ?? c.location_source} · {c.lat.toFixed(5)}, {c.lng.toFixed(5)}</Text>
+              <MapView
+                style={st.map}
+                initialRegion={{ latitude: c.lat, longitude: c.lng, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
+                scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}>
+                <Marker coordinate={{ latitude: c.lat, longitude: c.lng }} title={`Score ${c.score}`} />
+              </MapView>
+            </>
+          ) : <Text style={st.sub2}>No location: the video had none saved, and none was added.</Text>}
+        </View>
+
+        <View style={st.section}>
+          <Text style={st.h2}>What if?</Text>
+          <Text style={st.sub2}>Same start frame and seed; only what your car does changes. Illustration - not a prediction of what would have happened.</Text>
+
+          {showForm ? (
+            <>
+              <View style={st.chips}>
+                {PRESETS.map((p, i) => (
+                  <Pressable key={p.title} onPress={() => setChosen(ch => ch.map((v, j) => (j === i ? !v : v)))}
+                    style={[st.chip, chosen[i] && st.chipOn]}>
+                    <Text style={[st.chipText, chosen[i] && st.chipTextOn]}>{p.title}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <TextInput
+                style={st.input} value={event} onChangeText={setEvent}
+                placeholder="Optional: something else happens, e.g. a car cuts across from the right at 2 seconds"
+                placeholderTextColor="#8e8e93" />
+              <Pressable style={[st.primary, (!chosen.some(Boolean) || starting) && { opacity: 0.4 }]}
+                disabled={!chosen.some(Boolean) || starting} onPress={run}>
+                {starting ? <ActivityIndicator color="#000" /> : <Text style={st.primaryText}>Run what-ifs</Text>}
+              </Pressable>
+            </>
+          ) : (
+            <>
+              {c.cf_event ? <Text style={st.sub2}>In every replay: {c.cf_event}</Text> : null}
+              {!running && (single?.video_url || stackUrl) ? (
+                <View style={{ marginTop: 10 }}>
+                  {single?.video_url
+                    ? <Loop key={playing!} url={media(single.video_url)!} aspect={1248 / 704} />
+                    : <Loop key={stackUrl!} url={media(stackUrl)!} aspect={(1248 * doneIfs.length) / 704} />}
+                  <Labels names={single ? [titleOf(single.label)] : doneIfs.map(([, v]) => titleOf(v.label))} />
+                </View>
+              ) : null}
+              {whatIfs.map(([k, v]) => <Row key={k} v={v} active={playing === k}
+                onPress={() => v.status === 'done' && setPlaying(playing === k ? null : k)} />)}
+              {running ? <Text style={st.sub2}>Each replay takes about a minute; they run three at a time.</Text> : (
+                <Pressable style={st.secondary} onPress={() => setEditing(true)}>
+                  <Text style={st.secondaryText}>Try different what-ifs</Text>
+                </Pressable>
+              )}
+            </>
+          )}
+        </View>
+      </ScrollView>
       <Pressable style={st.back} onPress={back}><Text style={st.backText}>New clip</Text></Pressable>
     </View>
+  );
+}
+
+function Row({ v, active, onPress }: { v: Variant; active: boolean; onPress: () => void }) {
+  const done = v.status === 'done';
+  return (
+    <Pressable onPress={onPress} style={[st.row, active && { borderColor: '#fff' }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={st.rowTitle}>{titleOf(v.label)}{done ? '  ·  tap to play alone' : ''}</Text>
+        <Text style={st.sub2} numberOfLines={2}>
+          {v.status === 'failed' ? v.error : done ? v.outcome_note : `${v.status}${v.gen_status ? ` · ${v.gen_status}` : ''}...`}
+        </Text>
+      </View>
+      {done && v.outcome ? (
+        <Text style={[st.badge, { color: OUTCOME_COLOR[v.outcome] ?? '#fff', borderColor: OUTCOME_COLOR[v.outcome] ?? '#fff' }]}>
+          {v.outcome.toUpperCase()}
+        </Text>
+      ) : !TERMINAL.includes(v.status) ? <ActivityIndicator color="#fff" /> : null}
+    </Pressable>
   );
 }
 
@@ -86,15 +223,33 @@ const st = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
   big: { color: '#fff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
   sub: { color: '#c7c7cc', fontSize: 15, textAlign: 'center', maxWidth: 520 },
+  sub2: { color: '#8e8e93', fontSize: 13, marginTop: 4 },
   err: { color: '#ff453a', fontSize: 13, textAlign: 'center' },
-  labels: { position: 'absolute', top: 12, left: 0, right: 0, flexDirection: 'row' },
-  tag: { flex: 1, textAlign: 'center', color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 1.5,
-    textShadowColor: '#000', textShadowRadius: 6 },
-  scoreBox: { position: 'absolute', right: 20, bottom: 36, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)',
-    borderRadius: 16, paddingVertical: 8, paddingHorizontal: 18 },
-  score: { color: '#fff', fontSize: 44, fontWeight: '800' },
-  scoreLabel: { color: '#c7c7cc', fontSize: 12 },
-  disclaimer: { position: 'absolute', bottom: 10, left: 0, right: 0, textAlign: 'center', color: '#ffd60a', fontSize: 11 },
-  back: { position: 'absolute', top: 10, left: 14, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
+  h2: { color: '#fff', fontSize: 20, fontWeight: '700' },
+  section: { paddingHorizontal: 20, paddingTop: 22 },
+  labels: { position: 'absolute', top: 8, left: 0, right: 0, flexDirection: 'row' },
+  tag: { flex: 1, textAlign: 'center', color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 1.2,
+    textShadowColor: '#000', textShadowRadius: 6, paddingHorizontal: 4 },
+  scoreBox: { position: 'absolute', right: 16, bottom: 10, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.65)',
+    borderRadius: 14, paddingVertical: 6, paddingHorizontal: 16 },
+  score: { color: '#fff', fontSize: 38, fontWeight: '800' },
+  scoreLabel: { color: '#c7c7cc', fontSize: 11 },
+  disclaimer: { textAlign: 'center', color: '#ffd60a', fontSize: 11, marginTop: 6 },
+  map: { height: 170, borderRadius: 12, marginTop: 10 },
+  chips: { flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' },
+  chip: { borderRadius: 999, borderWidth: 1, borderColor: '#48484a', paddingVertical: 8, paddingHorizontal: 16 },
+  chipOn: { backgroundColor: '#fff', borderColor: '#fff' },
+  chipText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  chipTextOn: { color: '#000' },
+  input: { marginTop: 12, borderRadius: 10, backgroundColor: '#1c1c1e', color: '#fff', paddingHorizontal: 14, paddingVertical: 11, fontSize: 15 },
+  primary: { alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: 999, paddingVertical: 12, paddingHorizontal: 24, marginTop: 12, minWidth: 150, alignItems: 'center' },
+  primaryText: { color: '#000', fontSize: 16, fontWeight: '700' },
+  secondary: { alignSelf: 'flex-start', paddingVertical: 12 },
+  secondaryText: { color: '#0a84ff', fontSize: 15, fontWeight: '600' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, padding: 12, borderRadius: 12,
+    backgroundColor: '#1c1c1e', borderWidth: 1, borderColor: '#1c1c1e' },
+  rowTitle: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  badge: { fontSize: 12, fontWeight: '800', letterSpacing: 1, borderWidth: 1, borderRadius: 6, paddingVertical: 3, paddingHorizontal: 8, overflow: 'hidden' },
+  back: { position: 'absolute', top: 8, left: 14, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
   backText: { color: '#fff', fontSize: 15, fontWeight: '600' },
 });

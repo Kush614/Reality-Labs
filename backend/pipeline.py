@@ -77,7 +77,8 @@ def build_prompt(scene, ego_action, extra=None, camera="car"):
 
 # ---- case creation -------------------------------------------------------------
 
-def create_case(clip_src, t0, seconds=5, crop=None, lat=None, lng=None, source=None, filename=None, camera="car"):
+def create_case(clip_src, t0, seconds=5, crop=None, lat=None, lng=None, source=None, filename=None, camera="car",
+                location_source=None):
     seconds = int(seconds)
     if camera not in CAMERAS:
         raise clips.ClipError(f"camera must be one of {sorted(CAMERAS)}")
@@ -94,6 +95,14 @@ def create_case(clip_src, t0, seconds=5, crop=None, lat=None, lng=None, source=N
     except Exception:
         shutil.rmtree(d, ignore_errors=True)
         raise
+    # Pin = where it was filmed. The file's own location wins; then what the uploader sent (and how they got it).
+    filmed = clips.video_location(clip)
+    if filmed:
+        (lat, lng), location_source = filmed, "video file"
+    elif lat is not None and lng is not None:
+        location_source = location_source or "uploader"
+    else:
+        lat = lng = location_source = None
     rec = {
         "id": cid,
         "created": time.time(),
@@ -110,6 +119,7 @@ def create_case(clip_src, t0, seconds=5, crop=None, lat=None, lng=None, source=N
         "camera": camera,
         "lat": lat,
         "lng": lng,
+        "location_source": location_source,
         "start": store.rel(ex["start"]),
         "real": store.rel(ex["real"]),
         "label": LABEL,
@@ -456,6 +466,7 @@ def stats():
 
 def pins():
     return [{"case_id": c["id"], "lat": c["lat"], "lng": c["lng"], "score": c.get("score"),
+             "location_source": c.get("location_source"),
              "scene_type": (c.get("tags") or {}).get("scene_type")}
             for c in store.all_cases() if c.get("lat") is not None and c.get("lng") is not None]
 

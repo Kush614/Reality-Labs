@@ -37,7 +37,14 @@ The judge is a vision LLM. With `JUDGE_PROVIDER=openai` it uses OpenAI's Respons
 
 ## iOS app (Expo Go)
 
-`mobile/` is an Expo (TypeScript, SDK 58) app that runs in **Expo Go**, with no Xcode needed. It follows the skill's mobile plan and is locked to landscape. Screen 1: pick a dashcam video from the library, play and scrub it, tap **Use this frame** (5 or 10 s), and it uploads to `POST /cases` with your location if you allow it. Screen 2: polls `GET /cases/{id}`, then plays the side-by-side with the score. The backend URL comes from `EXPO_PUBLIC_API_URL`; the app holds no secrets. If Expo Go on the phone is signed in to Expo, the CLI must be too (`EXPO_TOKEN` in `.env`, or `npx expo login`).
+`mobile/` is an Expo (TypeScript, SDK 58) app that runs in **Expo Go**, with no Xcode needed. It is locked to landscape.
+
+- **Screen 1:** pick a dashcam video, scrub, tap **Use this frame** (5 or 10 s). The video uploads natively from disk with a progress readout.
+- **Screen 2:** the side-by-side with the score, a map of where the clip was filmed, and **What if?** (brake at 1 s, brake at 2 s, change lane left, plus an optional event that happens in every replay). Results get clear, close or contact labels and play side by side.
+
+**Location is where the clip was filmed, not where you upload.** The server reads the location saved inside the video (iPhone `.mov`, Android `.mp4`), and that wins. Otherwise the app sends the video's location from Photos. Only if neither exists does it ask before using the phone's current position. Each case records which of these it used (`location_source`).
+
+The backend URL comes from `EXPO_PUBLIC_API_URL`. The app holds no secrets. If Expo Go on the phone is signed in to Expo, the CLI must be too (`EXPO_TOKEN` in `.env`, or `npx expo login`).
 
 ```bash
 cd mobile && npm install

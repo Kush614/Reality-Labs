@@ -1,17 +1,47 @@
 // Screen 1: pick a dashcam video, scrub, "Use this frame", upload (with location if allowed).
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import * as MediaLibrary from 'expo-media-library';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { createCase } from './api';
 
-type Clip = { uri: string; name: string; type: string; durationS: number | null };
+type Clip = { uri: string; name: string; type: string; durationS: number | null; assetId: string | null };
+type Place = { lat: number; lng: number; source: string } | null;
+
+// Where the clip was FILMED, not where the phone is now. 1) The video's location in Photos.
+// 2) The server also reads the location saved inside the file, and that wins if present.
+// 3) Only if neither exists, ask before using the phone's current position.
+async function filmedAt(clip: Clip): Promise<Place> {
+  if (clip.assetId) {
+    try {
+      const perm = await MediaLibrary.requestPermissionsAsync(false, ['video']);
+      if (perm.granted) {
+        const loc = await new MediaLibrary.Asset(clip.assetId).getLocation();
+        if (loc) return { lat: loc.latitude, lng: loc.longitude, source: 'photos library' };
+      }
+    } catch {}
+  }
+  const useNow = await new Promise<boolean>(resolve =>
+    Alert.alert(
+      'No location saved with this video',
+      'If the server finds one inside the file it will use that. Otherwise, pin it where you are now? Only do this if you are where it was filmed.',
+      [{ text: 'No pin', style: 'cancel', onPress: () => resolve(false) },
+       { text: 'Use where I am now', onPress: () => resolve(true) }],
+    ));
+  if (!useNow) return null;
+  const perm = await Location.requestForegroundPermissionsAsync();
+  if (!perm.granted) return null;
+  const pos = await Location.getCurrentPositionAsync({});
+  return { lat: pos.coords.latitude, lng: pos.coords.longitude, source: 'phone location at upload' };
+}
 
 export default function PickScreen({ openCase }: { openCase: (id: string) => void }) {
   const [clip, setClip] = useState<Clip | null>(null);
   const [seconds, setSeconds] = useState<5 | 10>(5);
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
   const player = useVideoPlayer(clip?.uri ?? null, p => { p.muted = true; });
 
   const pick = async () => {
@@ -23,6 +53,7 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
       name: a.fileName || `dashcam-${Date.now()}.mov`,
       type: a.mimeType || 'video/quicktime',
       durationS: a.duration ? a.duration / 1000 : null,
+      assetId: a.assetId ?? null,
     });
   };
 
@@ -37,19 +68,21 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
     }
     setUploading(true);
     try {
-      let lat: number | undefined, lng: number | undefined;
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (perm.granted) {
-        const pos = await Location.getCurrentPositionAsync({});
-        lat = pos.coords.latitude;
-        lng = pos.coords.longitude;
-      }
-      const id = await createCase({ ...clip, t0, seconds, source: `own footage from phone library: ${clip.name}`, camera: 'car', lat, lng });
+      setProgress('Finding where it was filmed...');
+      const place = await filmedAt(clip);
+      setProgress('Uploading 0%');
+      const id = await createCase({
+        uri: clip.uri, type: clip.type, t0, seconds, camera: 'car',
+        source: `own footage from phone library: ${clip.name}`,
+        lat: place?.lat, lng: place?.lng, locationSource: place?.source,
+        onProgress: f => setProgress(`Uploading ${Math.round(f * 100)}%`),
+      });
       openCase(id);
     } catch (e: any) {
       Alert.alert('Upload failed', e.message);
     } finally {
       setUploading(false);
+      setProgress(null);
     }
   };
 
@@ -77,7 +110,7 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
           ))}
         </View>
         <Pressable style={[st.primary, { marginTop: 0 }]} onPress={useThisFrame} disabled={uploading}>
-          {uploading ? <ActivityIndicator color="#000" /> : <Text style={st.primaryText}>Use this frame</Text>}
+          {uploading ? <Text style={st.primaryText}>{progress ?? '...'}</Text> : <Text style={st.primaryText}>Use this frame</Text>}
         </Pressable>
       </View>
     </View>

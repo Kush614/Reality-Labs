@@ -1,14 +1,17 @@
 // Backend client. No secrets here: the Reactor and judge keys live only in the backend.
+import { File, UploadType } from 'expo-file-system';
+
 const apiUrl = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
 export const media = (path?: string | null) => (path ? apiUrl + path : null);
 
 export type Row = { question: string; predicted: string; real: string; match: boolean | null; skipped: boolean; note?: string };
-export type Variant = { label: string; status: string; gen_status?: string; outcome?: string; outcome_note?: string; video_url?: string | null; error?: string };
+export type Variant = { kind?: string; label: string; status: string; gen_status?: string; outcome?: string; outcome_note?: string; video_url?: string | null; error?: string };
 export type Case = {
   id: string; status: string; stage: string; error: string | null; score: number | null; table: Row[] | null;
   t0: number; seconds: number; clip_name?: string; source: string; ego_action?: string;
   tags?: { scene_type: string; light: string; weather: string };
   start_url?: string; side_by_side_url?: string; label: string; variants: Record<string, Variant>; halted?: string | null;
+  lat: number | null; lng: number | null; location_source: string | null; cf_stack_url?: string; cf_event?: string | null;
 };
 
 async function json<T>(r: Response): Promise<T> {
@@ -20,17 +23,40 @@ async function json<T>(r: Response): Promise<T> {
 export const getCase = (id: string) => fetch(`${apiUrl}/cases/${id}`).then(r => json<Case>(r));
 
 export async function createCase(opts: {
-  uri: string; name: string; type: string; t0: number; seconds: number; source: string;
-  camera: 'car' | 'bicycle'; lat?: number; lng?: number;
+  uri: string; type: string; t0: number; seconds: number; source: string;
+  camera: 'car' | 'bicycle'; lat?: number; lng?: number; locationSource?: string;
+  onProgress?: (fraction: number) => void;
 }): Promise<string> {
-  const fd = new FormData();
-  // React Native's FormData streams a local file from {uri, name, type}.
-  fd.append('clip', { uri: opts.uri, name: opts.name, type: opts.type } as any);
-  fd.append('t0', String(opts.t0));
-  fd.append('seconds', String(opts.seconds));
-  fd.append('source', opts.source);
-  fd.append('camera', opts.camera);
-  if (opts.lat != null && opts.lng != null) { fd.append('lat', String(opts.lat)); fd.append('lng', String(opts.lng)); }
-  const r = await fetch(`${apiUrl}/cases`, { method: 'POST', body: fd });
-  return (await json<{ case_id: string }>(r)).case_id;
+  // SDK 58's fetch no longer streams {uri, name, type} FormData parts ("Unsupported FormDataPart").
+  // Upload natively from disk instead: no whole-video copy in JS memory either.
+  const parameters: Record<string, string> = {
+    t0: String(opts.t0), seconds: String(opts.seconds), source: opts.source, camera: opts.camera,
+  };
+  if (opts.lat != null && opts.lng != null) {
+    parameters.lat = String(opts.lat);
+    parameters.lng = String(opts.lng);
+    if (opts.locationSource) parameters.location_source = opts.locationSource;
+  }
+  let res;
+  try {
+    res = await new File(opts.uri).upload(`${apiUrl}/cases`, {
+      uploadType: UploadType.MULTIPART, fieldName: 'clip', mimeType: opts.type, parameters,
+      sessionType: 'foreground',
+      onProgress: p => opts.onProgress?.(p.totalBytes > 0 ? p.bytesSent / p.totalBytes : 0),
+    });
+  } catch (e: any) {
+    throw new Error(`Can't reach the server at ${apiUrl} (${e.message}). Is the phone on the same Wi-Fi as the Mac?`);
+  }
+  let body: any = {};
+  try { body = JSON.parse(res.body); } catch {}
+  if (res.status < 200 || res.status >= 300) throw new Error(body.detail || `Upload failed (HTTP ${res.status})`);
+  return body.case_id;
+}
+
+export async function startWhatIfs(id: string, actions: string[], event?: string): Promise<void> {
+  const r = await fetch(`${apiUrl}/cases/${id}/counterfactuals`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ actions, event: event?.trim() || null }),
+  });
+  await json(r);
 }

@@ -41,6 +41,13 @@
         {
           "locationWhenInUsePermission": "Attach where the clip was filmed so it appears on the map."
         }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Read where your dashcam video was filmed, to pin it on the map.",
+          "savePhotosPermission": false
+        }
       ]
     ],
     "backgroundColor": "#0f1115"
