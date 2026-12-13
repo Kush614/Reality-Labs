@@ -4,7 +4,6 @@ import { StatusBar } from 'expo-status-bar';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import PickScreen from './src/PickScreen';
 import CaseScreen from './src/CaseScreen';
-import { C } from './src/theme';
 
 export default function App() {
   const [caseId, setCaseId] = useState<string | null>(null);
@@ -15,7 +14,7 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }} edges={['left', 'right']}>
         <StatusBar style="light" />
         {caseId ? <CaseScreen id={caseId} back={() => setCaseId(null)} /> : <PickScreen openCase={setCaseId} />}
       </SafeAreaView>

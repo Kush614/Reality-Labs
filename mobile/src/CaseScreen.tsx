@@ -1,19 +1,24 @@
+// Screen 2: poll the case, then show the side-by-side and the score.
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Case, getCase, media } from './api';
-import { C, LABEL, s } from './theme';
 
-function Clip({ url }: { url: string }) {
+const STAGES: Record<string, string> = {
+  queued: 'Waiting in the queue',
+  describing: 'Reading the scene and the real driving',
+  generating: 'FastPAN2 is predicting the next seconds',
+  scoring: 'Comparing prediction with reality',
+};
+
+function SideBySide({ url }: { url: string }) {
   const player = useVideoPlayer(url, p => { p.loop = true; p.muted = true; p.play(); });
-  return <VideoView player={player} style={[s.video, { aspectRatio: 2496 / 704 }]} nativeControls contentFit="contain" />;
+  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />;
 }
-
-const OUTCOME: Record<string, string> = { clear: C.ok, close: C.warn, contact: C.bad };
 
 export default function CaseScreen({ id, back }: { id: string; back: () => void }) {
   const [c, setC] = useState<Case | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [netErr, setNetErr] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -22,13 +27,12 @@ export default function CaseScreen({ id, back }: { id: string; back: () => void 
       try {
         const next = await getCase(id);
         if (!alive) return;
-        setC(next); setErr(null);
-        const busy = ['queued', 'running'].includes(next.status) ||
-          Object.values(next.variants).some(v => !['done', 'failed'].includes(v.status));
-        if (busy) timer = setTimeout(poll, 5000);
+        setC(next);
+        setNetErr(null);
+        if (next.status === 'queued' || next.status === 'running') timer = setTimeout(poll, 5000);
       } catch (e: any) {
         if (!alive) return;
-        setErr(e.message);
+        setNetErr(e.message);
         timer = setTimeout(poll, 5000);
       }
     };
@@ -36,73 +40,61 @@ export default function CaseScreen({ id, back }: { id: string; back: () => void 
     return () => { alive = false; clearTimeout(timer); };
   }, [id]);
 
-  const f = c?.variants.forecast;
-  const extras = Object.entries(c?.variants || {}).filter(([k]) => k !== 'forecast').sort();
+  const done = c?.status === 'done' && c.side_by_side_url;
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ padding: 14, gap: 12 }}>
-      <View style={[s.row, { alignItems: 'center', justifyContent: 'space-between' }]}>
-        <Pressable style={s.ghost} onPress={back}><Text style={s.ghostText}>‹ Back</Text></Pressable>
-        <Text style={s.dim} numberOfLines={1}>
-          {c ? `${c.clip_name} @ ${c.t0}s for ${c.seconds}s${c.tags ? ` · ${c.tags.scene_type} · ${c.tags.light} · ${c.tags.weather}` : ''}` : id}
-        </Text>
-      </View>
-      {err && <Text style={s.err}>{err}</Text>}
+    <View style={st.fill}>
+      {done ? <SideBySide url={media(c!.side_by_side_url)!} /> : (
+        <View style={st.center}>
+          {c?.status === 'failed' ? (
+            <>
+              <Text style={st.big}>Couldn't finish this one</Text>
+              <Text style={st.sub}>{c.error}</Text>
+            </>
+          ) : (
+            <>
+              <ActivityIndicator color="#fff" size="large" />
+              <Text style={st.big}>{STAGES[c?.stage ?? 'queued'] ?? 'Working'}...</Text>
+              <Text style={st.sub}>Usually under two minutes. This screen updates by itself.</Text>
+              {netErr ? <Text style={st.err}>Can't reach the server: {netErr}</Text> : null}
+            </>
+          )}
+        </View>
+      )}
 
-      <View style={[s.panel, s.row, { alignItems: 'center', justifyContent: 'space-between' }]}>
-        <View style={{ flex: 1 }}>
-          {!c ? <Text style={s.dim}>Loading...</Text>
-            : c.status === 'failed' ? <Text style={s.err}>Failed: {c.error}</Text>
-            : c.status === 'done' ? <Text style={{ color: C.ok }}>Done</Text>
-            : <Text style={s.dim}>{c.stage}{f?.gen_status ? ` · FastPAN2: ${f.gen_status}` : ''}... (checking every 5 s)</Text>}
-          {c?.halted ? <Text style={s.err}>{c.halted}</Text> : null}
-          {c?.ego_action ? <Text style={[s.dim, { marginTop: 6 }]}>Ego action given to the model: {c.ego_action}</Text> : null}
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={{ color: C.text, fontSize: 48, fontWeight: '800' }}>{c?.score ?? '-'}</Text>
-          <Text style={s.dim}>forecast score</Text>
-        </View>
-      </View>
-
-      <View style={s.panel}>
-        <View style={s.row}>
-          <Text style={[s.text, { flex: 1 }]}>Predicted <Text style={s.dim}>(FastPAN2)</Text></Text>
-          <Text style={[s.text, { flex: 1 }]}>Real <Text style={s.dim}>(what happened)</Text></Text>
-        </View>
-        {c?.side_by_side_url ? <View style={{ marginTop: 8 }}><Clip url={media(c.side_by_side_url)!} /></View>
-          : <Text style={[s.dim, { marginTop: 8 }]}>The side-by-side appears when the forecast is scored.</Text>}
-        <Text style={[s.warn, { marginTop: 6 }]}>{LABEL}</Text>
-      </View>
-
-      {c?.table ? (
-        <View style={s.panel}>
-          <Text style={s.text}>Where prediction and reality diverged</Text>
-          {c.table.map(r => (
-            <View key={r.question} style={[s.row, { paddingVertical: 6, borderBottomColor: C.line, borderBottomWidth: 1 }]}>
-              <Text style={{ width: 18, color: r.skipped ? C.dim : r.match ? C.ok : C.bad }}>{r.skipped ? '-' : r.match ? '✓' : '✗'}</Text>
-              <Text style={[s.dim, { width: 150 }]}>{r.question.replace(/_/g, ' ')}</Text>
-              <Text style={[s.text, { flex: 1 }]}>{r.predicted}</Text>
-              <Text style={[s.text, { flex: 1 }]}>{r.real}</Text>
-            </View>
-          ))}
-        </View>
+      {done ? (
+        <>
+          <View style={st.labels} pointerEvents="none">
+            <Text style={st.tag}>PREDICTED</Text>
+            <Text style={st.tag}>REAL</Text>
+          </View>
+          <View style={st.scoreBox} pointerEvents="none">
+            <Text style={st.score}>{c!.score}</Text>
+            <Text style={st.scoreLabel}>match score</Text>
+          </View>
+          <Text style={st.disclaimer} pointerEvents="none">Generated illustration - not evidence, not a safety assessment.</Text>
+        </>
       ) : null}
 
-      {extras.length ? (
-        <View style={s.panel}>
-          <Text style={s.text}>Counterfactuals and scenarios</Text>
-          <Text style={s.warn}>Illustration - not a prediction of what would have happened.</Text>
-          {extras.map(([k, v]) => (
-            <View key={k} style={{ marginTop: 10 }}>
-              <Text style={s.text}>
-                {v.label}{'  '}
-                {v.outcome ? <Text style={{ color: OUTCOME[v.outcome] || C.dim, fontWeight: '700' }}>{v.outcome}</Text> : null}
-              </Text>
-              <Text style={s.dim}>{v.status === 'failed' ? v.error : v.status === 'done' ? v.outcome_note : `${v.status}...`}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-    </ScrollView>
+      <Pressable style={st.back} onPress={back}><Text style={st.backText}>New clip</Text></Pressable>
+    </View>
   );
 }
+
+const st = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: '#000' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
+  big: { color: '#fff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
+  sub: { color: '#c7c7cc', fontSize: 15, textAlign: 'center', maxWidth: 520 },
+  err: { color: '#ff453a', fontSize: 13, textAlign: 'center' },
+  labels: { position: 'absolute', top: 12, left: 0, right: 0, flexDirection: 'row' },
+  tag: { flex: 1, textAlign: 'center', color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 1.5,
+    textShadowColor: '#000', textShadowRadius: 6 },
+  scoreBox: { position: 'absolute', right: 20, bottom: 36, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 16, paddingVertical: 8, paddingHorizontal: 18 },
+  score: { color: '#fff', fontSize: 44, fontWeight: '800' },
+  scoreLabel: { color: '#c7c7cc', fontSize: 12 },
+  disclaimer: { position: 'absolute', bottom: 10, left: 0, right: 0, textAlign: 'center', color: '#ffd60a', fontSize: 11 },
+  back: { position: 'absolute', top: 10, left: 14, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
+  backText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+});

@@ -1,8 +1,5 @@
 // Backend client. No secrets here: the Reactor and judge keys live only in the backend.
-let apiUrl = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
-
-export const getApiUrl = () => apiUrl;
-export const setApiUrl = (url: string) => { apiUrl = url.trim().replace(/\/$/, ''); };
+const apiUrl = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
 export const media = (path?: string | null) => (path ? apiUrl + path : null);
 
 export type Row = { question: string; predicted: string; real: string; match: boolean | null; skipped: boolean; note?: string };
@@ -13,7 +10,6 @@ export type Case = {
   tags?: { scene_type: string; light: string; weather: string };
   start_url?: string; side_by_side_url?: string; label: string; variants: Record<string, Variant>; halted?: string | null;
 };
-export type CaseSummary = { id: string; status: string; score: number | null; t0: number; clip_name?: string; start_url?: string; tags?: Case['tags'] };
 
 async function json<T>(r: Response): Promise<T> {
   const body = await r.json().catch(() => ({}));
@@ -21,9 +17,7 @@ async function json<T>(r: Response): Promise<T> {
   return body as T;
 }
 
-export const listCases = () => fetch(`${apiUrl}/cases`).then(r => json<CaseSummary[]>(r));
 export const getCase = (id: string) => fetch(`${apiUrl}/cases/${id}`).then(r => json<Case>(r));
-export const health = () => fetch(`${apiUrl}/health`).then(r => json<{ ok: boolean; reactor_key: boolean; judge_model: string }>(r));
 
 export async function createCase(opts: {
   uri: string; name: string; type: string; t0: number; seconds: number; source: string;
