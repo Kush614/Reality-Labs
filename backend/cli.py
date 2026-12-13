@@ -21,7 +21,7 @@ def forecast(a):
     tmp = Path(tempfile.mkdtemp(dir=store.DATA)) / Path(a.clip).name
     shutil.copy(a.clip, tmp)
     rec = pipeline.create_case(tmp, a.t0, a.seconds, crop=a.crop, lat=a.lat, lng=a.lng,
-                               source=a.source, filename=Path(a.clip).name)
+                               source=a.source, filename=Path(a.clip).name, camera=a.camera)
     tmp.parent.rmdir()
     print("case", rec["id"], "->", store.case_dir(rec["id"]))
     pipeline.run_forecast(rec["id"])
@@ -48,6 +48,7 @@ def main():
     f.add_argument("--crop", help='ffmpeg crop "w:h:x:y" applied before scaling (removes burned-in text)')
     f.add_argument("--lat", type=float)
     f.add_argument("--lng", type=float)
+    f.add_argument("--camera", default="car", choices=["car", "bicycle"])
     f.add_argument("--source", help="where the clip came from (own dashcam, dataset name + licence)")
     sub.add_parser("stats")
     a = ap.parse_args()

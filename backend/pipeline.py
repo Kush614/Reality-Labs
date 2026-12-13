@@ -48,29 +48,39 @@ LIMIT = _Limiter()
 
 # ---- prompts -----------------------------------------------------------------
 
+CAMERAS = {
+    "car": ("Forward-facing dashcam view from inside a car", "camera car", "car"),
+    "bicycle": ("Forward-facing camera mounted on a bicycle ridden in traffic", "camera bicycle", "bicycle"),
+}
+
+
 def _clause(text):
     text = (text or "").strip().rstrip(".")
-    if text.lower().startswith("the camera car "):
-        text = text[len("the camera car "):]
+    for prefix in ("the camera car ", "the camera bicycle ", "the camera vehicle "):
+        if text.lower().startswith(prefix):
+            text = text[len(prefix):]
     return text[:1].lower() + text[1:] if text else text
 
 
-def build_prompt(scene, ego_action, extra=None):
+def build_prompt(scene, ego_action, extra=None, camera="car"):
+    view, noun, vehicle = CAMERAS.get(camera, CAMERAS["car"])
     lines = [
-        "Forward-facing dashcam view from inside a car, one continuous shot, realistic footage.",
+        f"{view}, one continuous shot, realistic footage.",
         f"Scene: {scene.strip()}",
-        f"The camera car {_clause(ego_action)}.",
+        f"The {noun} {_clause(ego_action)}.",
     ]
     if extra:
         lines.append(extra.strip().rstrip(".") + ".")
-    lines.append("Other road users behave naturally. The camera moves only with the car.")
+    lines.append(f"Other road users behave naturally. The camera moves only with the {vehicle}.")
     return "\n".join(lines)
 
 
 # ---- case creation -------------------------------------------------------------
 
-def create_case(clip_src, t0, seconds=5, crop=None, lat=None, lng=None, source=None, filename=None):
+def create_case(clip_src, t0, seconds=5, crop=None, lat=None, lng=None, source=None, filename=None, camera="car"):
     seconds = int(seconds)
+    if camera not in CAMERAS:
+        raise clips.ClipError(f"camera must be one of {sorted(CAMERAS)}")
     if not 5 <= seconds <= 20:
         raise clips.ClipError("seconds must be a whole number from 5 to 20")
     cid = store.new_id()
@@ -97,6 +107,7 @@ def create_case(clip_src, t0, seconds=5, crop=None, lat=None, lng=None, source=N
         "t0": float(t0),
         "seconds": seconds,
         "crop": crop,
+        "camera": camera,
         "lat": lat,
         "lng": lng,
         "start": store.rel(ex["start"]),
@@ -202,7 +213,7 @@ def run_forecast(cid):
         real_frames = _frames(cid, rec["real"], "frames_real")
         ego = judge.ego_action(real_frames)
         # Forecast prompt: visible scene + the camera car's own action only. Never other road users' future.
-        prompt = build_prompt(scene["scene"], ego)
+        prompt = build_prompt(scene["scene"], ego, camera=rec.get("camera", "car"))
 
         def save_scene(r):
             r["scene"] = scene
@@ -311,7 +322,7 @@ def run_counterfactual(cid, key):
         else:
             note = "forecast returned no caption; used rewrite mode with the same seed"
         if prompt is None:
-            mode, prompt = "rewrite", build_prompt(rec["scene"]["scene"], action)
+            mode, prompt = "rewrite", build_prompt(rec["scene"]["scene"], action, camera=rec.get("camera", "car"))
         _set_variant(cid, key, status="generating", prompt=prompt, prompt_mode=mode, seed=seed, note=note)
         res = _generate(cid, key, prompt, seed, mode, seconds)
         _set_variant(cid, key, status="labelling", **res)
@@ -353,7 +364,7 @@ def run_scenario(cid, key):
         rec = store.get(cid)
         v = rec["variants"][key]
         ego = rec.get("ego_action") or "travels forward at a steady city speed"
-        prompt = build_prompt(rec["scene"]["scene"], ego, extra=v["event"])
+        prompt = build_prompt(rec["scene"]["scene"], ego, extra=v["event"], camera=rec.get("camera", "car"))
         _set_variant(cid, key, status="generating", prompt=prompt, prompt_mode="rewrite", seed=DEFAULT_SEED)
         res = _generate(cid, key, prompt, DEFAULT_SEED, "rewrite", rec["seconds"])
         _set_variant(cid, key, status="labelling", **res)

@@ -19,7 +19,8 @@ _FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "cl
 SYSTEM = (
     "You review dashcam footage for a world-model evaluation tool. Answer only from what is "
     "visible in the images you are given, which are frames in time order from a forward-facing "
-    "camera inside a car (the 'camera car'). Use neutral, non-graphic wording. If something "
+    "camera inside a car (the 'camera car'). Some clips are filmed from a bicycle instead; then "
+    "'camera car' means that bicycle. Use neutral, non-graphic wording. If something "
     "cannot be seen, say so rather than guessing."
 )
 

@@ -79,6 +79,8 @@
     <div class="col panel" style="flex:0 1 380px">
       <label>Forecast length</label>
       <select id="seconds"><option value="5">5 seconds</option><option value="10">10 seconds</option></select>
+      <label>Camera mounted on</label>
+      <select id="camera"><option value="car">Car (dashcam)</option><option value="bicycle">Bicycle</option></select>
       <label>Clip source (required: where it came from, licence)</label>
       <input type="text" id="source" placeholder="e.g. own dashcam, 2026-12-10">
       <label>Crop before scaling, optional (ffmpeg w:h:x:y, removes burned-in text)</label>
@@ -229,7 +231,7 @@ pickMap.on('click', e => {
 $('#submit').onclick = async () => {
   const fd = new FormData();
   fd.append('clip', file); fd.append('t0', t0); fd.append('seconds', $('#seconds').value);
-  fd.append('source', $('#source').value.trim());
+  fd.append('source', $('#source').value.trim()); fd.append('camera', $('#camera').value);
   if ($('#crop').value.trim()) fd.append('crop', $('#crop').value.trim());
   if (loc) { fd.append('lat', loc.lat); fd.append('lng', loc.lng); }
   $('#submit').disabled = true; $('#uploadMsg').innerHTML = '<span class="muted">Uploading and extracting...</span>';

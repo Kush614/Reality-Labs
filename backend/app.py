@@ -63,13 +63,14 @@ def create_case(
     lng: Optional[float] = Form(None),
     crop: Optional[str] = Form(None),
     source: Optional[str] = Form(None),
+    camera: str = Form("car"),
 ):
     suffix = Path(clip.filename or "clip.mp4").suffix or ".mp4"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir=store.DATA) as tmp:
         shutil.copyfileobj(clip.file, tmp)
     try:
         rec = pipeline.create_case(tmp.name, t0, seconds, crop=crop or None, lat=lat, lng=lng,
-                                   source=source, filename=clip.filename)
+                                   source=source, filename=clip.filename, camera=camera)
     except clips.ClipError as e:
         Path(tmp.name).unlink(missing_ok=True)
         raise HTTPException(400, str(e))
