@@ -7,6 +7,7 @@ import * as Location from 'expo-location';
 import { Accelerometer } from 'expo-sensors';
 import type { Bounty } from './api';
 import { useOrientation } from './orientation';
+import RecordMiniMap from './RecordMiniMap';
 
 export type Camera = 'car' | 'bicycle' | 'robot';
 export type Recorded = {
@@ -66,6 +67,9 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
   const [gps, setGps] = useState<{ lat: number; lng: number; acc: number | null; speed: number | null } | null>(null);
   const [hint, setHint] = useState<{ text: string; bad: boolean } | null>(null);
   const cam = useRef<CameraView>(null);
+  const recRef = useRef(false);
+  const [trail, setTrail] = useState<{ latitude: number; longitude: number }[]>([]);
+  const [heading, setHeading] = useState<number | null>(null);
   const startFix = useRef<{ lat: number; lng: number } | null>(null);
   const t0 = useRef(0);
   const shake = useRef<number[]>([]);
@@ -91,7 +95,17 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
     Location.getForegroundPermissionsAsync().then(p => {
       if (!p.granted) return;
       Location.watchPositionAsync({ accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 }, pos => {
-        setGps({ lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, speed: pos.coords.speed });
+        const { latitude, longitude, speed, heading: course } = pos.coords;
+        setGps({ lat: latitude, lng: longitude, acc: pos.coords.accuracy, speed });
+        // Direction of travel from GPS course (reliable once moving; the compass is not, with the phone sideways).
+        if (speed != null && speed > 0.6 && course != null && course >= 0) setHeading(course);
+        if (recRef.current) {
+          setTrail(t => {
+            const last = t[t.length - 1];
+            const moved = !last || Math.hypot((latitude - last.latitude) * 111320, (longitude - last.longitude) * 111320 * Math.cos(latitude * Math.PI / 180)) > 2;
+            return moved ? [...t, { latitude, longitude }] : t;
+          });
+        }
       }).then(s => { sub = s; }).catch(() => {});
     });
     return () => sub?.remove();
@@ -145,11 +159,14 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
     startFix.current = gps ? { lat: gps.lat, lng: gps.lng } : null;
     t0.current = Date.now();
     setElapsed(0);
+    setTrail(gps ? [{ latitude: gps.lat, longitude: gps.lng }] : []);
+    recRef.current = true;
     setRecording(true);
     try {
       const res = await cam.current.recordAsync({ maxDuration: MAX_S });
       const dur = (Date.now() - t0.current) / 1000;
       setRecording(false);
+      recRef.current = false;
       if (!res?.uri) return;
       if (dur < MIN_S) {
         Alert.alert('Too short', `Record at least ${MIN_S} seconds so there is a moment with 5 seconds after it.`);
@@ -162,6 +179,7 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
       });
     } catch (e: any) {
       setRecording(false);
+      recRef.current = false;
       Alert.alert('Recording failed', e.message);
     }
   };
@@ -232,6 +250,10 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
           </Text>
         </View>
       </View>
+      {recording && gps ? (
+        <RecordMiniMap at={{ latitude: gps.lat, longitude: gps.lng }} heading={heading} trail={trail} mode={mode}
+          moving={gps.speed != null && gps.speed > 0.4} />
+      ) : null}
       {hint && (
         <View style={[st.hint, hint.bad && st.hintBad]}><Text style={st.hintText}>{hint.text}</Text></View>
       )}
