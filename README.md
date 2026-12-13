@@ -117,3 +117,18 @@ Use only footage you have the right to use: your own dashcam clips or openly lic
 | `POST /cases/{id}/scenarios` | `{"events": [...]}` or empty to let the judge propose 3 |
 | `POST /cases/{id}/rerun` | re-run a failed forecast |
 | `GET /stats`, `GET /pins`, `GET /export` | accuracy groups, map pins, full dataset |
+
+## In-app recording, help assistant and rewards (iOS app)
+
+- **Record now**: choose Sidewalk robot / Car / Bike, read the short directions, then record. The camera screen shows
+  a timer with the 8–20 s target band and live tips from the accelerometer and GPS (turn sideways, point ahead not at
+  the ground, hold steadier, walk at a normal pace, keep moving). It stops by itself at 20 s, with audio off. The pin is
+  the phone's GPS while recording (`location_source = "phone GPS while recording in the app"`), unless the file itself
+  carries a location.
+- **Help**: a chat assistant (`POST /help/chat`) that only answers about recording, scores, the map, privacy and
+  rewards. It runs on the backend with the judge's provider, so no key is in the app.
+- **My rewards** (`GET /contributors/{id}/earnings`): a **pilot ledger with estimates only. Payouts are not live,
+  and the app says so.** The contributor ID is random and stored on the phone. Rules: base amount per accepted clip
+  (done and pinned), plus bonuses for SF, sidewalk-robot view, night/rain/fog, and hard cases (score under 50).
+  There is a daily cap. Rates are set in `.env` (`REWARD_*`). To pay real money you still need identity/KYC, a payout
+  provider, terms, and fraud and duplicate checks.

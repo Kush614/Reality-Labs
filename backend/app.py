@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from . import clips, judge, pipeline, store  # noqa: E402
+from . import clips, contrib, judge, pipeline, store  # noqa: E402
 
 app = FastAPI(title="Dashcam Reality Check")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -65,6 +65,7 @@ def create_case(
     source: Optional[str] = Form(None),
     camera: str = Form("car"),
     location_source: Optional[str] = Form(None),
+    contributor: Optional[str] = Form(None),
 ):
     suffix = Path(clip.filename or "clip.mp4").suffix or ".mp4"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir=store.DATA) as tmp:
@@ -76,6 +77,8 @@ def create_case(
     except clips.ClipError as e:
         Path(tmp.name).unlink(missing_ok=True)
         raise HTTPException(400, str(e))
+    if contrib.valid_id(contributor):
+        store.update(rec["id"], lambda r: r.update(contributor=contributor))
     pipeline.submit_forecast(rec["id"])
     return {"case_id": rec["id"]}
 
@@ -213,5 +216,34 @@ def export():
     return {"label": pipeline.LABEL, "cases": [public(c) for c in store.all_cases()]}
 
 
+@app.get("/contributors/{contributor}/earnings")
+def contributor_earnings(contributor: str):
+    if not contrib.valid_id(contributor):
+        raise HTTPException(400, "bad contributor id")
+    return contrib.earnings(contributor)
+
+
+class ChatMsg(BaseModel):
+    role: str
+    content: str
+
+
+class ChatReq(BaseModel):
+    messages: List[ChatMsg]
+    contributor: Optional[str] = None
+
+
+@app.post("/help/chat")
+def help_chat(body: ChatReq):
+    cid = body.contributor if contrib.valid_id(body.contributor) else None
+    try:
+        return {"reply": contrib.help_chat([m.model_dump() for m in body.messages], cid)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except judge.JudgeError as e:
+        raise HTTPException(503, str(e))
+
+
 app.mount("/media", StaticFiles(directory=store.DATA), name="media")
 app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent.parent / "web", html=True), name="web")
+

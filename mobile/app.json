@@ -13,7 +13,9 @@
         "NSLocationWhenInUseUsageDescription": "Attach where the clip was filmed so it appears on the map.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
-        }
+        },
+        "NSCameraUsageDescription": "Record street video in the app to test the world model.",
+        "NSMotionUsageDescription": "Show live tips to hold the phone level and steady while recording."
       }
     },
     "android": {
@@ -47,6 +49,20 @@
         {
           "photosPermission": "Read where your dashcam video was filmed, to pin it on the map.",
           "savePhotosPermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Record street video in the app to test the world model.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Show live tips to hold the phone level and steady while recording."
         }
       ]
     ],

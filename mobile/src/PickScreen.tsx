@@ -1,24 +1,26 @@
-// Screen 1: pick a dashcam video, scrub, "Use this frame", upload (with location if allowed).
-import { useState } from 'react';
+// Home + preview: record in the app or pick a video, scrub, "Use this frame", upload (with location if allowed).
+import { useEffect, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { File as FsFile, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as MediaLibrary from 'expo-media-library';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { createCase, liveMapUrl } from './api';
+import { contributorId, createCase, Earnings, getEarnings, liveMapUrl } from './api';
+import type { Recorded } from './RecordScreen';
 
-type Clip = { uri: string; name: string; type: string; durationS: number | null; assetId: string | null };
+type Place = { lat: number; lng: number; source: string } | null;
+type Clip = { uri: string; name: string; type: string; durationS: number | null; assetId: string | null; place?: Place; recorded?: boolean };
 type Camera = 'car' | 'bicycle' | 'robot';
 const CAMERAS: { key: Camera; label: string }[] = [
   { key: 'car', label: 'Car' }, { key: 'bicycle', label: 'Bike' }, { key: 'robot', label: 'Robot' },
 ];
-type Place = { lat: number; lng: number; source: string } | null;
 
 // Where the clip was FILMED, not where the phone is now. 1) The video's location in Photos.
 // 2) The server also reads the location saved inside the file, and that wins if present.
 // 3) Only if neither exists, ask before using the phone's current position.
 async function filmedAt(clip: Clip): Promise<Place> {
+  if (clip.recorded) return clip.place ?? null; // GPS taken while recording in the app
   if (clip.assetId) {
     try {
       const perm = await MediaLibrary.requestPermissionsAsync(false, ['video']);
@@ -47,14 +49,31 @@ const consentFile = () => new FsFile(Paths.document, 'reality-check-consent-v1.t
 const hasConsent = () => { try { return consentFile().exists; } catch { return false; } };
 const saveConsent = () => { try { const f = consentFile(); if (!f.exists) f.create(); } catch {} };
 
-export default function PickScreen({ openCase }: { openCase: (id: string) => void }) {
-  const [clip, setClip] = useState<Clip | null>(null);
+export default function PickScreen({ openCase, recorded, clearRecorded, openRecord, openEarnings, openHelp }: {
+  openCase: (id: string) => void; recorded: Recorded | null; clearRecorded: () => void;
+  openRecord: () => void; openEarnings: () => void; openHelp: () => void;
+}) {
+  const [clip, setClip] = useState<Clip | null>(() => recorded && {
+    uri: recorded.uri, name: `recorded-${Date.now()}.mov`, type: 'video/quicktime', durationS: recorded.durationS,
+    assetId: null, place: recorded.place, recorded: true,
+  });
+  const [earn, setEarn] = useState<Earnings | null>(null);
   const [seconds, setSeconds] = useState<5 | 10>(5);
-  const [camera, setCamera] = useState<Camera>('car');
+  const [camera, setCamera] = useState<Camera>(recorded?.camera ?? 'car');
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [askConsent, setAskConsent] = useState(false);
   const player = useVideoPlayer(clip?.uri ?? null, p => { p.muted = true; });
+
+  // A clip just recorded in the app was handed over at mount (see useState below); clear it from the parent once taken.
+  useEffect(() => {
+    if (recorded) clearRecorded();
+  }, [recorded, clearRecorded]);
+
+  useEffect(() => {
+    if (clip) return;
+    getEarnings().then(setEarn).catch(() => {});
+  }, [clip]);
 
   const pick = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: false, quality: 1 });
@@ -86,7 +105,8 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
       setProgress('Uploading 0%');
       const id = await createCase({
         uri: clip.uri, type: clip.type, t0, seconds, camera,
-        source: `own footage from phone library: ${clip.name}`,
+        source: clip.recorded ? 'own footage recorded in the Reality Check app' : `own footage from phone library: ${clip.name}`,
+        contributor: await contributorId(),
         lat: place?.lat, lng: place?.lng, locationSource: place?.source,
         onProgress: f => setProgress(`Uploading ${Math.round(f * 100)}%`),
       });
@@ -122,10 +142,23 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
   if (!clip) {
     return (
       <View style={st.empty}>
+        <Pressable style={st.helpBtn} onPress={openHelp}><Text style={st.helpText}>? Help</Text></Pressable>
         <Text style={st.title}>Reality Check</Text>
-        <Text style={st.sub}>Pick a clip from a car dashcam, a bike or a sidewalk delivery robot, choose a moment, and see whether the world model predicts what really happened next.</Text>
-        <Pressable style={st.primary} onPress={pick}><Text style={st.primaryText}>Choose video</Text></Pressable>
-        <Pressable style={st.secondary} onPress={() => Linking.openURL(liveMapUrl)}><Text style={st.secondaryText}>Open the SF live map</Text></Pressable>
+        <Text style={st.sub}>Film the street from a car, a bike or at sidewalk-robot height. A world model predicts what happens next; your clip shows what really did. Clips it gets wrong help train it {'\u2014'} and earn rewards.</Text>
+        <View style={st.actions}>
+          <Pressable style={[st.bigBtn, st.bigBtnRec]} onPress={openRecord}>
+            <Text style={st.bigIcon}>{'\u23FA'}</Text><Text style={st.bigBtnText}>Record now</Text><Text style={st.bigBtnSub}>with live directions</Text>
+          </Pressable>
+          <Pressable style={st.bigBtn} onPress={pick}>
+            <Text style={st.bigIcon}>{'\u{1F39E}'}</Text><Text style={st.bigBtnText}>Upload a video</Text><Text style={st.bigBtnSub}>from your library</Text>
+          </Pressable>
+          <Pressable style={st.bigBtn} onPress={openEarnings}>
+            <Text style={st.bigIcon}>{'\u{1F4B5}'}</Text>
+            <Text style={st.bigBtnText}>{earn ? `$${(earn.total_cents / 100).toFixed(2)}` : 'My rewards'}</Text>
+            <Text style={st.bigBtnSub}>{earn ? `${earn.clips} clip${earn.clips === 1 ? '' : 's'} \u00b7 pilot estimate` : 'pilot \u00b7 estimates'}</Text>
+          </Pressable>
+        </View>
+        <Pressable style={st.secondary} onPress={() => Linking.openURL(liveMapUrl)}><Text style={st.secondaryText}>Open the SF live map {'\u203A'}</Text></Pressable>
         <Text style={st.fine}>Use your own footage. Generated clips are illustrations - not evidence, not a safety assessment.</Text>
       </View>
     );
@@ -136,7 +169,7 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
       {consent}
       <VideoView player={player} style={st.fill} nativeControls contentFit="contain" />
       <View style={st.bar}>
-        <Pressable style={st.secondary} onPress={pick} disabled={uploading}><Text style={st.secondaryText}>Change video</Text></Pressable>
+        <Pressable style={st.secondary} onPress={() => setClip(null)} disabled={uploading}><Text style={st.secondaryText}>{'\u2039'} Home</Text></Pressable>
         <View style={st.segment}>
           {([5, 10] as const).map(n => (
             <Pressable key={n} onPress={() => setSeconds(n)} style={[st.segItem, seconds === n && st.segOn]}>
@@ -180,4 +213,12 @@ const st = StyleSheet.create({
   segOn: { backgroundColor: '#fff' },
   segText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   segTextOn: { color: '#000' },
+  actions: { flexDirection: 'row', gap: 12, marginTop: 6 },
+  bigBtn: { backgroundColor: '#1c1c1e', borderRadius: 18, paddingVertical: 16, paddingHorizontal: 18, alignItems: 'center', minWidth: 170 },
+  bigBtnRec: { backgroundColor: '#3a1210', borderColor: '#ff453a', borderWidth: 1 },
+  bigIcon: { fontSize: 26, color: '#ff453a' },
+  bigBtnText: { color: '#fff', fontSize: 17, fontWeight: '800', marginTop: 4 },
+  bigBtnSub: { color: '#8e8e93', fontSize: 12, marginTop: 2 },
+  helpBtn: { position: 'absolute', top: 14, right: 20, backgroundColor: '#1c1c1e', borderRadius: 999, paddingVertical: 7, paddingHorizontal: 14 },
+  helpText: { color: '#fff', fontSize: 15, fontWeight: '600' },
 });

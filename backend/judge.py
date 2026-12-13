@@ -317,3 +317,20 @@ def edit_caption(caption_json, new_ego_action, seconds, camera="car"):
             "the camera car", "the robot (the camera vehicle)").replace("moving car", "moving robot").replace(
             "once the car has stopped", "once the robot has stopped")
     return _ask([], q, schema, effort="medium")["caption"]
+
+
+def chat(system, messages):
+    """Plain-text multi-turn answer (used by the in-app help assistant)."""
+    if provider() == "openai":
+        global _oa
+        if not os.environ.get("OPENAI_API_KEY"):
+            raise JudgeError("help assistant has no credentials")
+        if _oa is None:
+            _oa = openai.OpenAI()
+        try:
+            resp = _oa.responses.create(model=model(), instructions=system, input=messages, reasoning={"effort": "low"})
+        except openai.OpenAIError as e:
+            raise JudgeError(f"help assistant error: {e}") from e
+        return resp.output_text.strip()
+    resp = _c().messages.create(model=model(), max_tokens=1024, system=system, messages=messages)
+    return "".join(b.text for b in resp.content if b.type == "text").strip()

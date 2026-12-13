@@ -1,5 +1,5 @@
 // Backend client. No secrets here: the Reactor and judge keys live only in the backend.
-import { File, UploadType } from 'expo-file-system';
+import { File, Paths, UploadType } from 'expo-file-system';
 
 const apiUrl = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
 export const liveMapUrl = `${apiUrl}/sf.html`;
@@ -30,7 +30,7 @@ export const getCase = (id: string) => fetch(`${apiUrl}/cases/${id}`).then(r => 
 export async function createCase(opts: {
   uri: string; type: string; t0: number; seconds: number; source: string;
   camera: 'car' | 'bicycle' | 'robot'; lat?: number; lng?: number; locationSource?: string;
-  onProgress?: (fraction: number) => void;
+  contributor?: string; onProgress?: (fraction: number) => void;
 }): Promise<string> {
   // SDK 58's fetch no longer streams {uri, name, type} FormData parts ("Unsupported FormDataPart").
   // Upload natively from disk instead: no whole-video copy in JS memory either.
@@ -42,6 +42,7 @@ export async function createCase(opts: {
     parameters.lng = String(opts.lng);
     if (opts.locationSource) parameters.location_source = opts.locationSource;
   }
+  if (opts.contributor) parameters.contributor = opts.contributor;
   let res;
   try {
     res = await new File(opts.uri).upload(`${apiUrl}/cases`, {
@@ -64,4 +65,43 @@ export async function startWhatIfs(id: string, actions: string[], event?: string
     body: JSON.stringify({ actions, event: event?.trim() || null }),
   });
   await json(r);
+}
+
+// Anonymous contributor id: random, stored on this phone only. It links uploads to the rewards ledger.
+let cachedId: string | null = null;
+export async function contributorId(): Promise<string> {
+  if (cachedId) return cachedId;
+  const f = new File(Paths.document, 'reality-check-contributor-v1.txt');
+  try {
+    if (f.exists) {
+      const id = (await f.text()).trim();
+      if (/^[A-Za-z0-9_-]{8,64}$/.test(id)) return (cachedId = id);
+    }
+  } catch {}
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let id = 'c';
+  for (let i = 0; i < 23; i++) id += chars[Math.floor(Math.random() * chars.length)];
+  try { if (!f.exists) f.create(); await f.write(id); } catch {}
+  return (cachedId = id);
+}
+
+export type EarnItem = { case_id: string; created: number; camera: string; score: number | null; status: string; cents: number; lines: string[]; where?: string | null };
+export type Earnings = {
+  total_cents: number; clips: number; processing: number; payouts_live: boolean; daily_cap: number;
+  rates: { key: string; label: string; cents: number }[]; items: EarnItem[];
+};
+export const getEarnings = async () => fetch(`${apiUrl}/contributors/${await contributorId()}/earnings`).then(r => json<Earnings>(r));
+
+export type ChatMsg = { role: 'user' | 'assistant'; content: string };
+export async function helpChat(messages: ChatMsg[]): Promise<string> {
+  let r: Response;
+  try {
+    r = await fetch(`${apiUrl}/help/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages, contributor: await contributorId() }),
+    });
+  } catch {
+    throw new Error(`Can't reach the server at ${apiUrl}. Is the phone on the same Wi-Fi as the Mac?`);
+  }
+  return (await json<{ reply: string }>(r)).reply;
 }
