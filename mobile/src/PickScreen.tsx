@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as MediaLibrary from 'expo-media-library';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { contributorId, createCase } from './api';
+import { Bounty, contributorId, createCase } from './api';
 import type { Recorded } from './RecordScreen';
 import Dashboard from './Dashboard';
 
@@ -52,7 +52,7 @@ const saveConsent = () => { try { const f = consentFile(); if (!f.exists) f.crea
 
 export default function PickScreen({ openCase, recorded, clearRecorded, openRecord, openEarnings, openHelp }: {
   openCase: (id: string) => void; recorded: Recorded | null; clearRecorded: () => void;
-  openRecord: () => void; openEarnings: () => void; openHelp: () => void;
+  openRecord: (b?: Bounty) => void; openEarnings: () => void; openHelp: () => void;
 }) {
   const [clip, setClip] = useState<Clip | null>(() => recorded && {
     uri: recorded.uri, name: `recorded-${Date.now()}.mov`, type: 'video/quicktime', durationS: recorded.durationS,

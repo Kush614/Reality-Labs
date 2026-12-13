@@ -147,3 +147,16 @@ This is an internal page: case details include real footage. It has:
   - what-if outcomes by action
 - **Failure explorer:** sorted worst first. Each row opens a drawer with the predicted vs real video, the judge's answers and the what-ifs. It also has CSV export of the current filter and the full JSON export.
 - **Analyst assistant:** `POST /teams/chat` answers only from the current case data and is scoped to the visible filter. It cites case IDs, which are clickable, flags small samples, and makes no safety claims.
+
+## Bounties (`GET /bounties`)
+
+The dashboard's collection priorities are offered to contributors as bounties: a camera × scene × light × weather slice
+with fewer than 5 clips, or a mean score under 60. The top 5 bounties per camera type are open at once. Each pays
+`BOUNTY_BASE_CENTS` (100), plus `BOUNTY_LOW_SCORE_CENTS` (50) where the model scores low.
+- **When a clip earns a bounty:** when the judge's scene tags match a bounty that was open at upload time. Clips
+  uploaded before bounties launched don't earn them.
+- **In the phone app:** bounties appear as cards on the dashboard. Tapping one opens the recorder with the right mode
+  and that bounty's filming tip. A matched clip shows a "Bounty: …" line on its reward card.
+- **On the team dashboard:** the priorities panel shows the same live list.
+
+This is a pilot ledger: estimates only, no payouts.

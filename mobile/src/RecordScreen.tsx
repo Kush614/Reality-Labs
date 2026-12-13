@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import { Accelerometer } from 'expo-sensors';
+import type { Bounty } from './api';
 
 export type Camera = 'car' | 'bicycle' | 'robot';
 export type Recorded = {
@@ -50,11 +51,12 @@ function stageHint(cam: Camera, t: number): string {
   return 'Great clip length — stop any time';
 }
 
-export default function RecordScreen({ done, cancel, openHelp }: {
-  done: (r: Recorded) => void; cancel: () => void; openHelp: () => void;
+export default function RecordScreen({ bounty, done, cancel, openHelp }: {
+  bounty?: Bounty | null; done: (r: Recorded) => void; cancel: () => void; openHelp: () => void;
 }) {
   const [step, setStep] = useState<'brief' | 'camera'>('brief');
-  const [mode, setMode] = useState<Camera>('robot');
+  const [mode, setMode] = useState<Camera>(bounty?.camera ?? 'robot');
+  const onBounty = !!bounty && bounty.camera === mode;
   const [camPerm, requestCamPerm] = useCameraPermissions();
   const [ready, setReady] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -173,6 +175,20 @@ export default function RecordScreen({ done, cancel, openHelp }: {
             <Text style={st.h1}>Record a clip</Text>
             <Pressable onPress={openHelp} style={st.ghost}><Text style={st.ghostText}>? Help</Text></Pressable>
           </View>
+          {bounty ? (
+            <View style={[st.bountyBox, !onBounty && { opacity: 0.55 }]}>
+              <View style={st.row}>
+                <Text style={st.bountyTitle}>{'\u{1F3AF}'} Bounty: {bounty.title}</Text>
+                <Text style={st.bountyAmt}>+${(bounty.bonus_cents / 100).toFixed(2)}</Text>
+              </View>
+              <Text style={st.bountyText}>{bounty.tip}</Text>
+              <Text style={st.bountyFine}>
+                {onBounty
+                  ? `Earns the bonus if the judge sees: ${bounty.scene_type} \u00b7 ${bounty.light} \u00b7 ${bounty.weather}. Why it matters: ${bounty.why}. Pilot estimate, payouts not live yet.`
+                  : `This bounty is for ${bounty.camera === 'robot' ? 'Sidewalk robot' : 'Car'} clips \u2014 switch back to earn it.`}
+              </Text>
+            </View>
+          ) : null}
           <Text style={st.label}>What are you filming from?</Text>
           <View style={st.modes}>
             {MODES.map(m => (
@@ -202,7 +218,11 @@ export default function RecordScreen({ done, cancel, openHelp }: {
         <Pressable onPress={() => (recording ? stop() : setStep('brief'))} style={st.pill}>
           <Text style={st.pillText}>{recording ? 'Stop' : '‹ Back'}</Text>
         </Pressable>
-        <View style={st.pill}><Text style={st.pillText}>{MODES.find(m => m.key === mode)!.icon} {MODES.find(m => m.key === mode)!.label}</Text></View>
+        <View style={st.pill}>
+          <Text style={st.pillText}>
+            {onBounty ? `\u{1F3AF} ${bounty!.title} +$${(bounty!.bonus_cents / 100).toFixed(2)}` : `${MODES.find(m => m.key === mode)!.icon} ${MODES.find(m => m.key === mode)!.label}`}
+          </Text>
+        </View>
         <View style={st.pill}>
           <Text style={[st.pillText, { color: gps ? '#5ee39a' : '#f5c451' }]}>
             {gps ? `GPS ±${Math.round(gps.acc ?? 0)} m` : 'GPS…'}
@@ -233,6 +253,11 @@ const st = StyleSheet.create({
   h1: { color: '#fff', fontSize: 24, fontWeight: '800' },
   ghost: { paddingVertical: 8, paddingHorizontal: 6 },
   ghostText: { color: '#7cc4ff', fontSize: 16 },
+  bountyBox: { backgroundColor: '#1d1830', borderColor: '#4b3d8a', borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 14 },
+  bountyTitle: { color: '#fff', fontSize: 17, fontWeight: '800', flex: 1 },
+  bountyAmt: { color: '#30d158', fontSize: 20, fontWeight: '900' },
+  bountyText: { color: '#e5e5ea', fontSize: 15, marginTop: 6 },
+  bountyFine: { color: '#a9a3c9', fontSize: 12, marginTop: 6 },
   label: { color: '#8e8e93', fontSize: 13, fontWeight: '700', textTransform: 'uppercase', marginTop: 18, marginBottom: 8 },
   modes: { flexDirection: 'row', gap: 10 },
   mode: { flex: 1, backgroundColor: '#1c1c1e', borderRadius: 14, paddingVertical: 12, alignItems: 'center', borderWidth: 2, borderColor: 'transparent' },

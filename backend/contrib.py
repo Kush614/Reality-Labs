@@ -7,7 +7,7 @@ import os
 import re
 import time
 
-from . import judge, store
+from . import bounties, judge, store
 
 PAYOUTS_LIVE = False  # flip only when a real payout provider and terms exist
 
@@ -60,6 +60,10 @@ def _reward(c):
         add("conditions")
     if c.get("score") is not None and c["score"] < 50:
         add("hard")
+    b = bounties.matched(c)
+    if b:
+        lines.append(f"Bounty: {b['title']}: +${b['bonus_cents'] / 100:.2f}")
+        total += b["bonus_cents"]
     return total, lines, "earned"
 
 
@@ -102,6 +106,7 @@ def help_system(contributor=None):
         e = earnings(contributor)
         me = (f"\nThis user so far: {e['clips']} clip(s) uploaded, {e['processing']} still processing, "
               f"estimated rewards ${e['total_cents'] / 100:.2f}.")
+    open_b = "; ".join(f"{b['title']} ({b['camera']}, +${b['bonus_cents'] / 100:.2f})" for b in bounties.open_bounties()) or "none"
     return f"""You are the help assistant inside the Reality Check iPhone app. Answer in 1-4 short sentences, plain text, no markdown.
 Only answer about using this app, recording good clips, scores, the map, privacy and rewards. Politely decline anything else.
 
@@ -122,6 +127,7 @@ the AI-generated clip. Only upload footage you filmed yourself in public places.
 Rewards (PILOT): the app shows estimated rewards per accepted clip. Payouts are NOT live yet: no money is paid today, and
 amounts may change. Never promise payment. Rates:
 {rates}
+Bounties: the app's Bounties list shows scenarios the model needs more of (e.g. night intersections). A clip whose scene, light and weather the judge tags as matching an open bounty earns that bounty's extra bonus (also an estimate). The judge decides the match, so film the scenario clearly. Open bounties right now: {open_b}.
 Limit {DAILY_CAP} paid clips per day. Clips with no location or that fail processing earn nothing.{me}
 
 Processing takes about 30-60 seconds after upload. The SF live map is in the app's home screen."""

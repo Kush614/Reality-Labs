@@ -58,6 +58,7 @@ export default function EarningsScreen({ back, openCase, record }: {
             <View key={r.key} style={st.rate}><Text style={st.rateText}>{r.label}</Text><Text style={st.rateAmt}>+{money(r.cents)}</Text></View>
           ))}
           <Text style={st.note}>
+            Bounties on the dashboard add an extra bonus when the judge confirms your clip matches the scenario.{' '}
             The most valuable clips are the ones the world model gets wrong {'—'} that{'’'}s what training needs. Clips need a location and must process successfully. Up to {data.daily_cap} clips a day count.
           </Text>
 

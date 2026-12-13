@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from . import clips, contrib, judge, pipeline, store, teams  # noqa: E402
+from . import bounties, clips, contrib, judge, pipeline, store, teams  # noqa: E402
 
 app = FastAPI(title="Dashcam Reality Check")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -242,6 +242,15 @@ def help_chat(body: ChatReq):
         raise HTTPException(400, str(e))
     except judge.JudgeError as e:
         raise HTTPException(503, str(e))
+
+
+@app.get("/bounties")
+def list_bounties(camera: Optional[str] = None):
+    bs = bounties.open_bounties()
+    if camera in ("car", "robot"):
+        bs = [b for b in bs if b["camera"] == camera]
+    return {"bounties": bs, "payouts_live": contrib.PAYOUTS_LIVE,
+            "note": "Pilot: bonus amounts are estimates; no payouts yet. The judge's scene tags decide a match."}
 
 
 @app.get("/teams/cases")

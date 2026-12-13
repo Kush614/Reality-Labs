@@ -138,8 +138,8 @@
     <div style="overflow:auto"><table class="heat" id="heat"></table></div>
   </section>
   <section class="card span4">
-    <h2>Collection priorities</h2>
-    <p class="hint">Where more clips would teach the most: thin coverage or low scores. Contributors earn extra for hard cases.</p>
+    <h2>Collection priorities · live bounties</h2>
+    <p class="hint">Thin coverage or low scores. These are offered as bounties in the phone app; a clip earns the bonus when the judge confirms the scene (pilot estimates).</p>
     <div id="prios"></div>
   </section>
 
@@ -285,24 +285,14 @@ function heat() {
   });
 }
 
+let BOUNTIES = [];
 function prios() {
-  const base = ALL.filter(c => F.cam === 'all' || c.camera === F.cam);
-  const scenes = [...new Set(base.map(c => c.scene_type))];
-  const conds = ['day · clear', 'day · rain', 'day · fog', 'night · clear', 'night · rain'];
-  const items = [];
-  for (const s of scenes) for (const k of conds) {
-    const cs = base.filter(c => c.scene_type === s && cond(c) === k), m = mean(cs.map(c => c.score));
-    const need = Math.max(0, 5 - cs.length);
-    const lowScore = m != null && m < 60 ? 60 - m : 0;
-    const p = need * 8 + lowScore + (k.startsWith('night') || k.includes('rain') ? 6 : 0);
-    if (need || lowScore) items.push({ s, k, n: cs.length, m, need: Math.max(need, lowScore ? 5 : 0), p,
-      why: cs.length === 0 ? 'no clips yet' : m != null && m < 60 ? `mean score ${Math.round(m)} on n=${cs.length}` : `only ${cs.length} clip${cs.length === 1 ? '' : 's'}` });
-  }
-  items.sort((a, b) => b.p - a.p);
-  $('#prios').innerHTML = items.slice(0, 7).map(i => `
-    <div class="prio"><div class="n">+${i.need}</div><div class="t"><b>${esc(i.s)} · ${esc(i.k)}</b><span>${esc(i.why)}</span></div>
-    <button class="btn" data-ask="Why should we collect more ${esc(i.s)} clips in ${esc(i.k)} conditions, and what exactly should contributors film?">Ask</button></div>`).join('')
-    || '<p class="tag">Coverage looks even for this camera type.</p>';
+  const bs = BOUNTIES.filter(b => F.cam === 'all' || b.camera === (F.cam === 'robot' ? 'robot' : 'car'));
+  $('#prios').innerHTML = bs.map(b => `
+    <div class="prio"><div class="n" style="color:#2fb47c;font-size:16px;width:58px">+$${(b.bonus_cents / 100).toFixed(2)}</div>
+    <div class="t"><b>${b.camera === 'robot' ? '🤖' : '🚗'} ${esc(b.title)}</b><span>${esc(b.why)} · need ${b.need} more</span></div>
+    <button class="btn" data-ask="Why should we collect more ${esc(b.scene_type)} clips (${esc(b.light)}, ${esc(b.weather)}, ${esc(b.camera)}), and what exactly should contributors film?">Ask</button></div>`).join('')
+    || '<p class="tag">No open bounties for this camera type.</p>';
   document.querySelectorAll('#prios [data-ask]').forEach(b => b.onclick = () => ask(b.dataset.ask));
 }
 
@@ -448,7 +438,8 @@ $('#fText').oninput = e => setF({ text: e.target.value });
 $('#reset').onclick = () => setF({ cam: 'all', scene: '', light: '', weather: '', road: '', loc: '', score: '', q: '', text: '' });
 
 (async function boot() {
-  const d = await fetch('/teams/cases').then(r => r.json());
+  const [d, bj] = await Promise.all([fetch('/teams/cases').then(r => r.json()), fetch('/bounties').then(r => r.json())]);
+  BOUNTIES = bj.bounties;
   ALL = d.cases; QTEXT = d.question_text;
   const uniq = k => [...new Set(ALL.map(c => c[k]))].sort();
   fillSelect('fScene', uniq('scene_type')); fillSelect('fLight', uniq('light')); fillSelect('fWeather', uniq('weather')); fillSelect('fRoad', uniq('map_road'));

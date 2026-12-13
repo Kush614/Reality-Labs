@@ -7,6 +7,7 @@ import CaseScreen from './src/CaseScreen';
 import RecordScreen, { Recorded } from './src/RecordScreen';
 import EarningsScreen from './src/EarningsScreen';
 import HelpChat from './src/HelpChat';
+import type { Bounty } from './src/api';
 
 type Screen = 'home' | 'record' | 'earnings' | 'case';
 
@@ -15,6 +16,8 @@ export default function App() {
   const [caseId, setCaseId] = useState<string | null>(null);
   const [recorded, setRecorded] = useState<Recorded | null>(null);
   const [help, setHelp] = useState(false);
+  const [bounty, setBounty] = useState<Bounty | null>(null);
+  const openRecord = useCallback((b?: Bounty) => { setBounty(b ?? null); setScreen('record'); }, []);
 
   useEffect(() => {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
@@ -27,13 +30,13 @@ export default function App() {
   let body;
   if (screen === 'case' && caseId) body = <CaseScreen id={caseId} back={home} />;
   else if (screen === 'record') {
-    body = <RecordScreen done={r => { setRecorded(r); setScreen('home'); }} cancel={home} openHelp={() => setHelp(true)} />;
+    body = <RecordScreen bounty={bounty} done={r => { setRecorded(r); setScreen('home'); }} cancel={home} openHelp={() => setHelp(true)} />;
   } else if (screen === 'earnings') {
-    body = <EarningsScreen back={home} openCase={openCase} record={() => setScreen('record')} />;
+    body = <EarningsScreen back={home} openCase={openCase} record={() => openRecord()} />;
   } else {
     body = (
       <PickScreen openCase={openCase} recorded={recorded} clearRecorded={clearRecorded}
-        openRecord={() => setScreen('record')} openEarnings={() => setScreen('earnings')} openHelp={() => setHelp(true)} />
+        openRecord={openRecord} openEarnings={() => setScreen('earnings')} openHelp={() => setHelp(true)} />
     );
   }
 

@@ -107,3 +107,9 @@ export async function helpChat(messages: ChatMsg[]): Promise<string> {
   }
   return (await json<{ reply: string }>(r)).reply;
 }
+
+export type Bounty = {
+  id: string; camera: 'car' | 'robot'; scene_type: string; light: string; weather: string; title: string;
+  need: number; have: number; mean_score: number | null; bonus_cents: number; why: string; tip: string;
+};
+export const getBounties = () => fetch(`${apiUrl}/bounties`).then(r => json<{ bounties: Bounty[] }>(r)).then(d => d.bounties);

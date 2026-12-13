@@ -1,21 +1,27 @@
 // Home dashboard: dollars earned (pilot estimates), today's progress, clip stats, recent checks, and the main actions.
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Earnings, getEarnings, liveMapUrl } from './api';
+import { Bounty, Earnings, getBounties, getEarnings, liveMapUrl } from './api';
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 const CAM_ICON: Record<string, string> = { robot: '\u{1F916}', car: '\u{1F697}', bicycle: '\u{1F6B2}' };
 const scoreColor = (s: number | null) => (s == null ? '#8e8e93' : s >= 75 ? '#30d158' : s >= 50 ? '#ffd60a' : '#ff453a');
 
+const COND_ICON = (b: Bounty) => (b.light === 'night' ? '\u{1F319}' : b.weather === 'rain' ? '\u{1F327}' : b.weather === 'fog' ? '\u{1F32B}' : '\u2600\uFE0F');
+
 export default function Dashboard({ record, upload, openEarnings, openCase, openHelp }: {
-  record: () => void; upload: () => void; openEarnings: () => void; openCase: (id: string) => void; openHelp: () => void;
+  record: (b?: Bounty) => void; upload: () => void; openEarnings: () => void; openCase: (id: string) => void; openHelp: () => void;
 }) {
   const [data, setData] = useState<Earnings | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [bounties, setBounties] = useState<Bounty[]>([]);
 
   useEffect(() => {
     let live = true;
-    const poll = () => getEarnings().then(d => { if (live) { setData(d); setErr(null); } }, e => { if (live) setErr(e.message); });
+    const poll = () => {
+      getEarnings().then(d => { if (live) { setData(d); setErr(null); } }, e => { if (live) setErr(e.message); });
+      getBounties().then(b => { if (live) setBounties(b); }, () => {});
+    };
     poll();
     const id = setInterval(poll, 8000);
     return () => { live = false; clearInterval(id); };
@@ -61,7 +67,7 @@ export default function Dashboard({ record, upload, openEarnings, openCase, open
       </View>
 
       <View style={st.actions}>
-        <Pressable style={[st.action, st.rec]} onPress={record}>
+        <Pressable style={[st.action, st.rec]} onPress={() => record()}>
           <Text style={st.actionIcon}>{'⏺'}</Text>
           <View><Text style={st.actionText}>Record now</Text><Text style={st.actionSub}>live directions on screen</Text></View>
         </Pressable>
@@ -74,6 +80,28 @@ export default function Dashboard({ record, upload, openEarnings, openCase, open
           <View><Text style={st.actionText}>SF live map</Text><Text style={st.actionSub}>see every pin</Text></View>
         </Pressable>
       </View>
+
+      {bounties.length > 0 ? (
+        <>
+          <View style={st.rowBetween}>
+            <Text style={st.h2}>{'\u{1F3AF}'} Bounties</Text>
+            <Text style={st.bountyHint}>What the model needs most {'\u00b7'} extra reward when the judge confirms the scene</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+            {bounties.map(b => (
+              <Pressable key={b.id} style={st.bounty} onPress={() => record(b)}>
+                <View style={st.rowBetween}>
+                  <Text style={st.bountyIcon}>{b.camera === 'robot' ? '\u{1F916}' : '\u{1F697}'} {COND_ICON(b)}</Text>
+                  <Text style={st.bountyAmt}>+${(b.bonus_cents / 100).toFixed(2)}</Text>
+                </View>
+                <Text style={st.bountyTitle} numberOfLines={2}>{b.title}</Text>
+                <Text style={st.bountyWhy} numberOfLines={1}>{b.camera === 'robot' ? 'Sidewalk robot' : 'Car'} {'\u00b7'} {b.why}</Text>
+                <Text style={st.bountyGo}>Record this {'\u203A'}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
 
       <View style={st.rowBetween}>
         <Text style={st.h2}>Recent checks</Text>
@@ -142,5 +170,12 @@ const st = StyleSheet.create({
   scorePillText: { fontSize: 15, fontWeight: '800' },
   itemAmt: { color: '#30d158', fontSize: 17, fontWeight: '800', minWidth: 78, textAlign: 'right' },
   itemDim: { color: '#8e8e93', fontSize: 14, fontWeight: '600' },
+  bountyHint: { color: '#8e8e93', fontSize: 12, flexShrink: 1, textAlign: 'right', marginLeft: 12 },
+  bounty: { width: 230, backgroundColor: '#1d1830', borderColor: '#4b3d8a', borderWidth: 1, borderRadius: 16, padding: 14 },
+  bountyIcon: { fontSize: 18 },
+  bountyAmt: { color: '#30d158', fontSize: 18, fontWeight: '900' },
+  bountyTitle: { color: '#fff', fontSize: 16, fontWeight: '800', marginTop: 6 },
+  bountyWhy: { color: '#a9a3c9', fontSize: 12, marginTop: 2 },
+  bountyGo: { color: '#b9a8ff', fontSize: 13, fontWeight: '700', marginTop: 8 },
   fine: { color: '#636366', fontSize: 12, textAlign: 'center', marginTop: 8 },
 });
