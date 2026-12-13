@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reality Check · Team dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root { --bg:#0d0f13; --panel:#151820; --panel2:#1c2029; --line:#262b36; --text:#e8eaf0; --dim:#8b93a5; --good:#2fb47c; --mid:#e0a526; --bad:#e0524f; --accent:#7cc4ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif; }
+  a { color:var(--accent); text-decoration:none; }
+  header { display:flex; align-items:center; gap:14px; padding:14px 22px; border-bottom:1px solid var(--line); position:sticky; top:0; background:rgba(13,15,19,.92); backdrop-filter:blur(8px); z-index:20; }
+  header h1 { font-size:18px; margin:0; font-weight:800; }
+  .badge { font-size:11px; font-weight:700; color:#f5c451; border:1px solid #6b5320; background:#2c2414; padding:3px 8px; border-radius:999px; }
+  header .sp { flex:1; }
+  .btn { background:var(--panel2); color:var(--text); border:1px solid var(--line); padding:7px 12px; border-radius:8px; cursor:pointer; font:inherit; }
+  .btn:hover { border-color:#3a4150; }
+  .btn.primary { background:#fff; color:#000; border-color:#fff; font-weight:700; }
+  .filters { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 22px; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:57px; z-index:19; }
+  .seg { display:inline-flex; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:2px; }
+  .seg button { background:none; border:0; color:var(--dim); padding:5px 11px; border-radius:6px; cursor:pointer; font:inherit; font-weight:600; }
+  .seg button.on { background:#fff; color:#000; }
+  select, input[type=search] { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font:inherit; }
+  .filters .count { color:var(--dim); margin-left:auto; }
+  main { padding:18px 22px 80px; display:grid; gap:16px; grid-template-columns: repeat(12, 1fr); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; }
+  .card h2 { font-size:14px; margin:0 0 4px; font-weight:800; }
+  .card .hint { color:var(--dim); font-size:12px; margin:0 0 12px; }
+  .kpis { grid-column: span 12; display:grid; grid-template-columns:repeat(6,1fr); gap:12px; }
+  .kpi { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .kpi .v { font-size:28px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .kpi .l { color:var(--dim); font-size:12px; font-weight:600; }
+  .kpi .s { color:var(--dim); font-size:12px; margin-top:2px; }
+  .span4 { grid-column: span 4; } .span5 { grid-column: span 5; } .span6 { grid-column: span 6; } .span7 { grid-column: span 7; } .span8 { grid-column: span 8; } .span12 { grid-column: span 12; }
+  @media (max-width: 1100px) { .span4,.span5,.span6,.span7,.span8 { grid-column: span 12; } .kpis { grid-template-columns:repeat(3,1fr); } }
+  .bars .row { display:grid; grid-template-columns: 250px 1fr 120px; gap:10px; align-items:center; padding:5px 6px; border-radius:8px; cursor:pointer; }
+  .bars .row:hover, .bars .row.on { background:var(--panel2); }
+  .bars .lab { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bars .lab small { color:var(--dim); margin-left:6px; }
+  .bars .track { height:10px; background:#232835; border-radius:5px; overflow:hidden; }
+  .bars .fill { height:100%; border-radius:5px; }
+  .bars .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--dim); }
+  .hist { display:flex; align-items:flex-end; gap:4px; height:150px; padding-top:8px; }
+  .hist .b { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; cursor:pointer; }
+  .hist .b div { width:100%; border-radius:4px 4px 0 0; min-height:2px; }
+  .hist .b span { font-size:11px; color:var(--dim); margin-top:4px; }
+  .hist .b em { font-style:normal; font-size:11px; color:var(--text); margin-bottom:3px; }
+  .hist .b.on div { outline:2px solid #fff; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; color:var(--dim); font-size:12px; font-weight:700; padding:8px; border-bottom:1px solid var(--line); cursor:pointer; user-select:none; white-space:nowrap; }
+  td { padding:8px; border-bottom:1px solid #1d222c; vertical-align:middle; }
+  tbody tr { cursor:pointer; } tbody tr:hover { background:var(--panel2); }
+  .heat td, .heat th { text-align:center; border:0; padding:3px; }
+  .heat th { cursor:default; }
+  .heat th.rowh { text-align:right; padding-right:10px; color:var(--text); font-weight:600; }
+  .heat .cell { border-radius:8px; padding:8px 4px; cursor:pointer; font-weight:700; font-variant-numeric:tabular-nums; border:1px solid transparent; }
+  .heat .cell small { display:block; font-weight:500; opacity:.8; font-size:11px; }
+  .heat .cell.gap { background:repeating-linear-gradient(45deg,#1b1f27,#1b1f27 6px,#20252f 6px,#20252f 12px); color:var(--dim); }
+  .heat .cell:hover { border-color:#fff; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; border:1.5px solid; font-variant-numeric:tabular-nums; }
+  .chip { display:inline-block; padding:1px 7px; margin:1px 2px; border-radius:6px; font-size:11px; background:#2a1d1d; color:#f0a09e; }
+  .tag { color:var(--dim); font-size:12px; }
+  .prio { display:flex; gap:12px; padding:10px 6px; border-bottom:1px solid #1d222c; align-items:center; }
+  .prio .n { font-size:20px; font-weight:800; width:46px; text-align:center; color:var(--mid); }
+  .prio .t { flex:1; } .prio .t b { display:block; } .prio .t span { color:var(--dim); font-size:12px; }
+  #map { height:330px; border-radius:10px; overflow:hidden; }
+  .nogl { color:var(--dim); padding:30px; text-align:center; }
+  /* drawer */
+  #drawer { position:fixed; top:0; right:0; bottom:0; width:min(760px,96vw); background:var(--panel); border-left:1px solid var(--line); transform:translateX(100%); transition:transform .22s ease; z-index:40; overflow:auto; }
+  #drawer.open { transform:none; }
+  #drawer .in { padding:18px 20px 40px; }
+  #drawer video { width:100%; border-radius:10px; background:#000; }
+  .qt td { font-size:13px; }
+  .ok { color:var(--good); font-weight:800; } .no { color:var(--bad); font-weight:800; }
+  /* chat */
+  #chatBtn { position:fixed; right:22px; bottom:22px; z-index:45; background:#fff; color:#000; border:0; border-radius:999px; padding:12px 18px; font:inherit; font-weight:800; cursor:pointer; box-shadow:0 8px 30px rgba(0,0,0,.5); }
+  #chat { position:fixed; right:22px; bottom:80px; width:min(440px,94vw); height:min(600px,75vh); background:var(--panel); border:1px solid var(--line); border-radius:16px; z-index:46; display:none; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  #chat.open { display:flex; }
+  #chat .top { padding:12px 14px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px; }
+  #chat .top b { flex:1; }
+  #msgs { flex:1; overflow:auto; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+  .m { max-width:88%; padding:9px 12px; border-radius:14px; white-space:pre-wrap; word-wrap:break-word; }
+  .m.bot { background:var(--panel2); align-self:flex-start; }
+  .m.me { background:#fff; color:#000; align-self:flex-end; }
+  .m a.cid { color:var(--accent); border-bottom:1px dotted; cursor:pointer; }
+  .sugs { display:flex; flex-wrap:wrap; gap:6px; }
+  .sugs button { background:none; border:1px solid var(--line); color:var(--text); border-radius:999px; padding:5px 10px; font:inherit; font-size:12px; cursor:pointer; }
+  #chat form { display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); }
+  #chat input { flex:1; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:999px; padding:9px 14px; font:inherit; }
+  .scope { font-size:11px; color:var(--dim); padding:0 14px 6px; }
+  .foot { grid-column: span 12; color:#5c6475; font-size:12px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Reality Check · Team dashboard</h1>
+  <span class="badge" title="Case details include real footage. Don't share outside the team.">INTERNAL · contains real footage</span>
+  <span class="sp"></span>
+  <a class="btn" href="/">Evaluator</a>
+  <a class="btn" href="/sf.html">SF live map</a>
+  <button class="btn" id="csv">Export CSV (filtered)</button>
+  <a class="btn" href="/export" target="_blank">Full JSON</a>
+</header>
+
+<div class="filters">
+  <div class="seg" id="fCam"><button data-v="all" class="on">All</button><button data-v="car">Car</button><button data-v="bicycle">Bike</button><button data-v="robot">Robot</button></div>
+  <select id="fScene"><option value="">Any scene</option></select>
+  <select id="fLight"><option value="">Any light</option></select>
+  <select id="fWeather"><option value="">Any weather</option></select>
+  <select id="fRoad"><option value="">Any road (OSM)</option></select>
+  <select id="fLoc"><option value="">Anywhere</option><option value="pinned">Pinned only</option><option value="sf">San Francisco</option></select>
+  <select id="fScore"><option value="">Any score</option><option value="0-49">Missed (&lt; 50)</option><option value="50-74">50–74</option><option value="75-100">Matched (75+)</option></select>
+  <select id="fQ"><option value="">Any question</option></select>
+  <input type="search" id="fText" placeholder="Search id, ego action, source">
+  <button class="btn" id="reset">Reset</button>
+  <span class="count" id="count"></span>
+</div>
+
+<main>
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card span7">
+    <h2>Where the model fails</h2>
+    <p class="hint">Share of clips where the prediction disagreed with reality, per judge question. Click a bar to see those clips. Car/bike and robot questions are separate sets.</p>
+    <div class="bars" id="qbars"></div>
+  </section>
+  <section class="card span5">
+    <h2>Score distribution</h2>
+    <p class="hint">Click a bar to filter. Under 50 means the model missed what happened.</p>
+    <div class="hist" id="hist"></div>
+  </section>
+
+  <section class="card span8">
+    <h2>Scenario × conditions</h2>
+    <p class="hint">Mean score and clip count. Striped = fewer than 3 clips (coverage gap). Click a cell to drill in.</p>
+    <div style="overflow:auto"><table class="heat" id="heat"></table></div>
+  </section>
+  <section class="card span4">
+    <h2>Collection priorities</h2>
+    <p class="hint">Where more clips would teach the most: thin coverage or low scores. Contributors earn extra for hard cases.</p>
+    <div id="prios"></div>
+  </section>
+
+  <section class="card span6">
+    <h2>Map</h2>
+    <p class="hint">Pinned clips in the current filter, coloured by score. Click a pin for the case.</p>
+    <div id="map"></div>
+  </section>
+  <section class="card span6">
+    <h2>What-if outcomes</h2>
+    <p class="hint">Counterfactual replays (same seed, different ego action), by action and outcome.</p>
+    <div class="bars" id="cfbars"></div>
+  </section>
+
+  <section class="card span12">
+    <h2>Failure explorer</h2>
+    <p class="hint">Worst first. Click a row to see the predicted vs real clip, the judge's answers and the what-ifs.</p>
+    <div style="overflow:auto"><table id="tbl"><thead><tr>
+      <th data-k="score">Score</th><th data-k="camera">Camera</th><th data-k="scene_type">Scene</th><th data-k="light">Light</th><th data-k="weather">Weather</th><th data-k="map_road">Road (OSM)</th><th>Missed</th><th data-k="created">Added</th><th>Case</th>
+    </tr></thead><tbody></tbody></table></div>
+  </section>
+  <p class="foot">Generated illustrations, not evidence and not a safety assessment. Scores come from an AI judge on fixed questions; small samples are noisy.</p>
+</main>
+
+<aside id="drawer"><div class="in" id="dIn"></div></aside>
+
+<button id="chatBtn">✦ Ask the data</button>
+<section id="chat">
+  <div class="top"><b>Analyst assistant</b><button class="btn" id="chatClear" title="New conversation">New</button><button class="btn" id="chatClose">✕</button></div>
+  <div id="msgs"></div>
+  <div class="scope" id="scope"></div>
+  <form id="chatForm"><input id="chatIn" placeholder="e.g. Where does the model fail at night?" autocomplete="off" maxlength="1500"><button class="btn primary">Send</button></form>
+</section>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const color = s => s == null ? '#6b7280' : s >= 75 ? '#2fb47c' : s >= 50 ? '#e0a526' : '#e0524f';
+const SF = [-122.52, 37.70, -122.35, 37.84];
+const CAM = { car: '🚗 Car', bicycle: '🚲 Bike', robot: '🤖 Robot' };
+let ALL = [], QTEXT = {}, VIEW = [], sortK = 'score', sortDir = 1;
+const F = { cam: 'all', scene: '', light: '', weather: '', road: '', loc: '', score: '', q: '', text: '' };
+
+// ---------- filters ----------
+function apply() {
+  const [lo, hi] = F.score ? F.score.split('-').map(Number) : [0, 100];
+  const t = F.text.trim().toLowerCase();
+  VIEW = ALL.filter(c =>
+    (F.cam === 'all' || c.camera === F.cam) && (!F.scene || c.scene_type === F.scene) && (!F.light || c.light === F.light) &&
+    (!F.weather || c.weather === F.weather) && (!F.road || c.map_road === F.road) &&
+    (!F.loc || (F.loc === 'pinned' ? c.lat != null : c.lat != null && c.lng >= SF[0] && c.lng <= SF[2] && c.lat >= SF[1] && c.lat <= SF[3])) &&
+    c.score >= lo && c.score <= hi && (!F.q || c.missed.includes(F.q)) &&
+    (!t || (c.id + ' ' + (c.ego_action || '') + ' ' + c.source).toLowerCase().includes(t)));
+  $('#count').textContent = `${VIEW.length} of ${ALL.length} clips`;
+  syncControls();
+  location.hash = new URLSearchParams(Object.entries(F).filter(([k, v]) => v && !(k === 'cam' && v === 'all'))).toString();
+  renderAll();
+}
+function setF(patch) { Object.assign(F, patch); apply(); }
+function syncControls() {
+  document.querySelectorAll('#fCam button').forEach(b => b.classList.toggle('on', b.dataset.v === F.cam));
+  const sel = $('#fScore');
+  if (F.score && ![...sel.options].some(o => o.value === F.score)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(F.score)}">Score ${esc(F.score.replace('-', '–'))}</option>`);
+  for (const [id, k] of [['fScene', 'scene'], ['fLight', 'light'], ['fWeather', 'weather'], ['fRoad', 'road'], ['fLoc', 'loc'], ['fScore', 'score'], ['fQ', 'q']]) $('#' + id).value = F[k];
+  if ($('#fText').value !== F.text) $('#fText').value = F.text;
+}
+function fillSelect(id, values, label = v => v) {
+  const el = $('#' + id);
+  for (const v of values) el.insertAdjacentHTML('beforeend', `<option value="${esc(v)}">${esc(label(v))}</option>`);
+}
+
+// ---------- render ----------
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+function renderAll() { kpis(); qbars(); hist(); heat(); prios(); cfbars(); table(); drawMap(); scope(); }
+
+function kpis() {
+  const s = VIEW.map(c => c.score), m = mean(s), miss = VIEW.filter(c => c.score < 50).length;
+  const groups = {};
+  VIEW.forEach(c => (groups[`${c.scene_type} · ${c.light} · ${c.weather}`] ||= []).push(c.score));
+  const worst = Object.entries(groups).filter(([, v]) => v.length >= 3).map(([k, v]) => [k, mean(v), v.length]).sort((a, b) => a[1] - b[1])[0];
+  const cfs = VIEW.flatMap(c => c.whatifs), contact = cfs.filter(w => w.outcome === 'contact').length;
+  const pinned = VIEW.filter(c => c.lat != null).length;
+  const k = (v, l, s = '', col = '') => `<div class="kpi"><div class="l">${l}</div><div class="v" style="${col ? 'color:' + col : ''}">${v}</div><div class="s">${s}</div></div>`;
+  $('#kpis').innerHTML =
+    k(VIEW.length, 'Clips evaluated', `${new Set(VIEW.map(c => c.camera)).size} camera types`) +
+    k(m == null ? '–' : m.toFixed(1), 'Mean match score', 'out of 100', color(m)) +
+    k(VIEW.length ? Math.round(100 * miss / VIEW.length) + '%' : '–', 'Miss rate', `${miss} clips under 50`, miss ? '#e0524f' : '') +
+    k(worst ? Math.round(worst[1]) : '–', 'Weakest scenario (n≥3)', worst ? `${esc(worst[0])} · n=${worst[2]}` : 'not enough data', worst ? color(worst[1]) : '') +
+    k(cfs.length ? Math.round(100 * contact / cfs.length) + '%' : '–', 'What-if contact rate', `${cfs.length} replays`) +
+    k(VIEW.length ? Math.round(100 * pinned / VIEW.length) + '%' : '–', 'Geolocated', `${pinned} pinned clips`);
+}
+
+function qstats(cs) {
+  const out = {};
+  cs.forEach(c => c.questions.forEach(r => {
+    if (r.skipped || r.match == null) return;
+    const key = (c.camera === 'robot' ? 'robot' : 'car/bike') + '|' + r.q;
+    const d = out[key] ||= { q: r.q, set: c.camera === 'robot' ? 'robot' : 'car/bike', asked: 0, missed: 0 };
+    d.asked++; d.missed += r.match ? 0 : 1;
+  }));
+  return Object.values(out).map(d => ({ ...d, rate: d.missed / d.asked })).sort((a, b) => b.rate - a.rate);
+}
+function qbars() {
+  const qs = qstats(VIEW);
+  $('#qbars').innerHTML = qs.length ? qs.map(d => `
+    <div class="row ${F.q === d.q ? 'on' : ''}" data-q="${d.q}">
+      <div class="lab">${esc(QTEXT[d.q] || d.q)}<small>${d.set}</small></div>
+      <div class="track"><div class="fill" style="width:${d.rate * 100}%;background:${d.rate > .5 ? '#e0524f' : d.rate > .25 ? '#e0a526' : '#2fb47c'}"></div></div>
+      <div class="num">${Math.round(d.rate * 100)}% <small>(${d.missed}/${d.asked})</small></div>
+    </div>`).join('') : '<p class="tag">No clips in this filter.</p>';
+  document.querySelectorAll('#qbars .row').forEach(r => r.onclick = () => setF({ q: F.q === r.dataset.q ? '' : r.dataset.q }));
+}
+
+function hist() {
+  const b = Array.from({ length: 10 }, (_, i) => ({ lo: i * 10, hi: i === 9 ? 100 : i * 10 + 9, n: 0 }));
+  VIEW.forEach(c => b[Math.min(9, Math.floor(c.score / 10))].n++);
+  const max = Math.max(1, ...b.map(x => x.n));
+  $('#hist').innerHTML = b.map(x => `<div class="b ${F.score === `${x.lo}-${x.hi}` ? 'on' : ''}" data-r="${x.lo}-${x.hi}">
+      <em>${x.n || ''}</em><div style="height:${(x.n / max) * 100}%;background:${color(x.lo + 5)}"></div><span>${x.lo}</span></div>`).join('');
+  document.querySelectorAll('#hist .b').forEach(el => el.onclick = () => setF({ score: F.score === el.dataset.r ? '' : el.dataset.r }));
+}
+
+function cond(c) { return `${c.light} · ${c.weather}`; }
+function heat() {
+  const base = ALL.filter(c => F.cam === 'all' || c.camera === F.cam);
+  const scenes = [...new Set(base.map(c => c.scene_type))].sort();
+  const conds = [...new Set(['day · clear', 'day · rain', 'day · fog', 'night · clear', 'night · rain', ...base.map(cond)])];
+  let h = '<tr><th></th>' + conds.map(k => `<th>${esc(k)}</th>`).join('') + '<th>all</th></tr>';
+  for (const s of scenes) {
+    h += `<tr><th class="rowh">${esc(s)}</th>`;
+    for (const k of [...conds, '*']) {
+      const cs = base.filter(c => c.scene_type === s && (k === '*' || cond(c) === k)), m = mean(cs.map(c => c.score));
+      const gap = cs.length < 3;
+      h += `<td><div class="cell ${gap ? 'gap' : ''}" data-s="${esc(s)}" data-k="${esc(k)}" style="${gap ? '' : `background:${color(m)}33;color:${color(m)}`}">
+        ${cs.length ? Math.round(m) : '–'}<small>n=${cs.length}</small></div></td>`;
+    }
+    h += '</tr>';
+  }
+  $('#heat').innerHTML = h;
+  document.querySelectorAll('#heat .cell').forEach(el => el.onclick = () => {
+    const [light, weather] = el.dataset.k === '*' ? ['', ''] : el.dataset.k.split(' · ');
+    setF({ scene: el.dataset.s, light, weather });
+  });
+}
+
+function prios() {
+  const base = ALL.filter(c => F.cam === 'all' || c.camera === F.cam);
+  const scenes = [...new Set(base.map(c => c.scene_type))];
+  const conds = ['day · clear', 'day · rain', 'day · fog', 'night · clear', 'night · rain'];
+  const items = [];
+  for (const s of scenes) for (const k of conds) {
+    const cs = base.filter(c => c.scene_type === s && cond(c) === k), m = mean(cs.map(c => c.score));
+    const need = Math.max(0, 5 - cs.length);
+    const lowScore = m != null && m < 60 ? 60 - m : 0;
+    const p = need * 8 + lowScore + (k.startsWith('night') || k.includes('rain') ? 6 : 0);
+    if (need || lowScore) items.push({ s, k, n: cs.length, m, need: Math.max(need, lowScore ? 5 : 0), p,
+      why: cs.length === 0 ? 'no clips yet' : m != null && m < 60 ? `mean score ${Math.round(m)} on n=${cs.length}` : `only ${cs.length} clip${cs.length === 1 ? '' : 's'}` });
+  }
+  items.sort((a, b) => b.p - a.p);
+  $('#prios').innerHTML = items.slice(0, 7).map(i => `
+    <div class="prio"><div class="n">+${i.need}</div><div class="t"><b>${esc(i.s)} · ${esc(i.k)}</b><span>${esc(i.why)}</span></div>
+    <button class="btn" data-ask="Why should we collect more ${esc(i.s)} clips in ${esc(i.k)} conditions, and what exactly should contributors film?">Ask</button></div>`).join('')
+    || '<p class="tag">Coverage looks even for this camera type.</p>';
+  document.querySelectorAll('#prios [data-ask]').forEach(b => b.onclick = () => ask(b.dataset.ask));
+}
+
+function cfbars() {
+  const g = {};
+  VIEW.forEach(c => c.whatifs.forEach(w => { const d = g[w.label] ||= { clear: 0, close: 0, contact: 0, other: 0 }; d[w.outcome in d ? w.outcome : 'other']++; }));
+  const rows = Object.entries(g).sort((a, b) => (b[1].contact + b[1].close) - (a[1].contact + a[1].close));
+  $('#cfbars').innerHTML = rows.length ? rows.map(([label, d]) => {
+    const n = d.clear + d.close + d.contact + d.other;
+    const seg = (v, col) => v ? `<div style="width:${v / n * 100}%;background:${col};height:100%"></div>` : '';
+    return `<div class="row" style="cursor:default"><div class="lab">${esc(label)}</div>
+      <div class="track" style="display:flex">${seg(d.clear, '#2fb47c')}${seg(d.close, '#e0a526')}${seg(d.contact, '#e0524f')}${seg(d.other, '#6b7280')}</div>
+      <div class="num">${n} · ${d.contact} contact</div></div>`;
+  }).join('') + '<p class="tag" style="margin-top:8px">■ <span style="color:#2fb47c">clear</span> ■ <span style="color:#e0a526">close</span> ■ <span style="color:#e0524f">contact</span></p>'
+    : '<p class="tag">No what-if replays in this filter yet. Run them from a case in the evaluator or the app.</p>';
+}
+
+function table() {
+  const rows = [...VIEW].sort((a, b) => {
+    const x = a[sortK], y = b[sortK];
+    return (x > y ? 1 : x < y ? -1 : 0) * sortDir;
+  });
+  $('#tbl tbody').innerHTML = rows.map(c => `<tr data-id="${c.id}">
+    <td><span class="pill" style="color:${color(c.score)};border-color:${color(c.score)}">${c.score}</span></td>
+    <td>${CAM[c.camera] || esc(c.camera)}</td><td>${esc(c.scene_type)}</td><td>${esc(c.light)}</td><td>${esc(c.weather)}</td><td class="tag">${esc(c.map_road)}</td>
+    <td>${c.missed.map(q => `<span class="chip">${esc(QTEXT[q] || q)}</span>`).join('') || '<span class="tag">none</span>'}</td>
+    <td class="tag">${new Date(c.created * 1000).toLocaleDateString()}</td><td class="tag">${c.id}</td></tr>`).join('');
+  document.querySelectorAll('#tbl tbody tr').forEach(r => r.onclick = () => openCase(r.dataset.id));
+}
+document.querySelectorAll('#tbl th[data-k]').forEach(th => th.onclick = () => {
+  sortDir = sortK === th.dataset.k ? -sortDir : 1; sortK = th.dataset.k; table();
+});
+
+// ---------- map ----------
+let map = null, mapReady = false;
+const hasGL = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } })();
+function initMap() {
+  if (!hasGL) { $('#map').innerHTML = '<div class="nogl">Map needs WebGL (turn on hardware acceleration).</div>'; return; }
+  map = new maplibregl.Map({ container: 'map', center: [-122.42, 37.77], zoom: 2,
+    style: { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap contributors' } },
+      layers: [{ id: 'osm', type: 'raster', source: 'osm', paint: { 'raster-saturation': -0.7, 'raster-brightness-max': 0.55 } }] } });
+  map.on('load', () => {
+    map.addSource('cases', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: 'cases', type: 'circle', source: 'cases', paint: {
+      'circle-radius': 7, 'circle-color': ['get', 'col'], 'circle-stroke-color': '#fff',
+      'circle-stroke-width': ['case', ['==', ['get', 'cam'], 'robot'], 3, 1] } });
+    map.on('click', 'cases', e => openCase(e.features[0].properties.id));
+    map.on('mouseenter', 'cases', () => map.getCanvas().style.cursor = 'pointer');
+    map.on('mouseleave', 'cases', () => map.getCanvas().style.cursor = '');
+    map.on('idle', () => { $('#map').dataset.rendered = map.queryRenderedFeatures({ layers: ['cases'] }).length; });
+    mapReady = true; drawMap(true);
+  });
+}
+function drawMap(fit) {
+  if (!mapReady) return;
+  const pts = VIEW.filter(c => c.lat != null);
+  $('#map').dataset.points = pts.length;
+  map.getSource('cases').setData({ type: 'FeatureCollection', features: pts.map(c => ({ type: 'Feature',
+    geometry: { type: 'Point', coordinates: [c.lng, c.lat] }, properties: { id: c.id, col: color(c.score), cam: c.camera } })) });
+  if (pts.length && (fit || pts.length < 40)) {
+    const b = pts.reduce((b, c) => b.extend([c.lng, c.lat]), new maplibregl.LngLatBounds([pts[0].lng, pts[0].lat], [pts[0].lng, pts[0].lat]));
+    map.fitBounds(b, { padding: 40, maxZoom: 14, duration: 0 });
+  }
+}
+
+// ---------- drawer ----------
+async function openCase(id) {
+  $('#drawer').classList.add('open');
+  $('#dIn').innerHTML = '<p class="tag">Loading…</p>';
+  const r = await fetch('/cases/' + encodeURIComponent(id));
+  if (!r.ok) { $('#dIn').innerHTML = '<p>Case not found.</p>'; return; }
+  const c = await r.json();
+  const s = ALL.find(x => x.id === id) || {};
+  const rows = (c.table || []).map(r => `<tr><td>${esc(QTEXT[r.question] || r.question)}</td><td>${esc(r.predicted)}</td><td>${esc(r.real)}</td>
+    <td>${r.skipped ? '<span class="tag">skipped</span>' : r.match ? '<span class="ok">✓</span>' : '<span class="no">✗</span>'}</td></tr>`).join('');
+  const cfs = Object.entries(c.variants || {}).filter(([k, v]) => k.startsWith('cf') && v.status === 'done');
+  $('#dIn').innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+      <span class="pill" style="font-size:18px;color:${color(c.score)};border-color:${color(c.score)}">${c.score}</span>
+      <b style="flex:1">${CAM[c.camera || 'car']} · ${esc(s.scene_type)} · ${esc(s.light)} · ${esc(s.weather)}</b>
+      <button class="btn" id="dAsk">Ask about this case</button><button class="btn" id="dClose">✕</button></div>
+    ${c.side_by_side_url ? `<video src="${c.side_by_side_url}" autoplay loop muted playsinline controls></video>
+      <p class="tag">Left: FastPAN2 prediction · Right: real footage. ${esc(c.label || '')}</p>` : ''}
+    <p><b>Ego action (from the real clip):</b> ${esc(c.ego_action)}</p>
+    <table class="qt"><thead><tr><th>Question</th><th>Predicted</th><th>Real</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    ${cfs.length ? `<h3 style="margin:18px 0 6px;font-size:14px">What-ifs</h3>` + cfs.map(([, v]) => `
+      <div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #1d222c">
+        <b style="flex:1">${esc(v.label)}</b><span class="pill" style="color:${{ clear: '#2fb47c', close: '#e0a526', contact: '#e0524f' }[v.outcome] || '#8b93a5'}">${esc(v.outcome || '?')}</span>
+        ${v.video_url ? `<a href="${v.video_url}" target="_blank">video</a>` : ''}</div>`).join('') : ''}
+    <p class="tag" style="margin-top:16px">Location: ${c.lat != null ? `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} (${esc(c.location_source)}) · ${esc(s.map_road)}` : 'not pinned'}<br>
+      Source: ${esc(c.source)}<br>Case ${esc(c.id)}</p>`;
+  $('#dClose').onclick = () => $('#drawer').classList.remove('open');
+  $('#dAsk').onclick = () => ask(`Explain case ${c.id}: what did the model get wrong, and what does it suggest about the model?`);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#drawer').classList.remove('open'); });
+
+// ---------- CSV ----------
+$('#csv').onclick = () => {
+  const head = ['id', 'camera', 'score', 'scene_type', 'light', 'weather', 'map_road', 'lat', 'lng', 'missed', 'ego_action', 'source'];
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const body = VIEW.map(c => head.map(k => q(k === 'missed' ? c.missed.join(';') : c[k])).join(','));
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([[head.join(','), ...body].join('\n')], { type: 'text/csv' })), download: 'reality-check-filtered.csv' });
+  a.click();
+};
+
+// ---------- chat ----------
+let chatMsgs = [];
+const SUGS = ['Where does the model fail most, and why?', 'Which scenarios should we collect more of?', 'Compare robot vs car performance',
+  'Summarize the 5 worst cases', 'Do the what-ifs show contact risk anywhere?', 'What changes at night or in rain?'];
+function renderChat(busy) {
+  const link = t => esc(t).replace(/\b(\d{8}-\d{6}-[0-9a-f]{4})\b/g, '<a class="cid" data-id="$1">$1</a>');
+  $('#msgs').innerHTML = `<div class="m bot">Hi — I answer from this dashboard's data: scores, failure modes, coverage gaps and what-ifs. Case IDs I mention are clickable.</div>`
+    + (chatMsgs.length ? '' : `<div class="sugs">${SUGS.map(s => `<button>${esc(s)}</button>`).join('')}</div>`)
+    + chatMsgs.map(m => `<div class="m ${m.role === 'user' ? 'me' : 'bot'}">${m.role === 'user' ? esc(m.content) : link(m.content)}</div>`).join('')
+    + (busy ? '<div class="m bot">Thinking…</div>' : '');
+  document.querySelectorAll('#msgs .sugs button').forEach(b => b.onclick = () => ask(b.textContent));
+  document.querySelectorAll('#msgs a.cid').forEach(a => a.onclick = () => openCase(a.dataset.id));
+  $('#msgs').scrollTop = 1e9;
+}
+function scope() { $('#scope').textContent = VIEW.length === ALL.length ? `Looking at all ${ALL.length} clips` : `Focused on your filter: ${VIEW.length} of ${ALL.length} clips`; }
+async function ask(q) {
+  q = q.trim(); if (!q) return;
+  $('#chat').classList.add('open');
+  chatMsgs.push({ role: 'user', content: q }); renderChat(true);
+  try {
+    const r = await fetch('/teams/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: chatMsgs, view: VIEW.length === ALL.length ? null : VIEW.map(c => c.id) }) });
+    const d = await r.json();
+    chatMsgs.push({ role: 'assistant', content: r.ok ? d.reply : `Sorry — ${d.detail || 'error'}` });
+  } catch (e) { chatMsgs.push({ role: 'assistant', content: 'Sorry — the server is unreachable.' }); }
+  renderChat(false);
+}
+$('#chatBtn').onclick = () => { $('#chat').classList.toggle('open'); renderChat(false); $('#chatIn').focus(); };
+$('#chatClose').onclick = () => $('#chat').classList.remove('open');
+$('#chatClear').onclick = () => { chatMsgs = []; renderChat(false); };
+$('#chatForm').onsubmit = e => { e.preventDefault(); const v = $('#chatIn').value; $('#chatIn').value = ''; ask(v); };
+
+// ---------- wire up ----------
+document.querySelectorAll('#fCam button').forEach(b => b.onclick = () => setF({ cam: b.dataset.v }));
+for (const [id, k] of [['fScene', 'scene'], ['fLight', 'light'], ['fWeather', 'weather'], ['fRoad', 'road'], ['fLoc', 'loc'], ['fScore', 'score'], ['fQ', 'q']])
+  $('#' + id).onchange = e => setF({ [k]: e.target.value });
+$('#fText').oninput = e => setF({ text: e.target.value });
+$('#reset').onclick = () => setF({ cam: 'all', scene: '', light: '', weather: '', road: '', loc: '', score: '', q: '', text: '' });
+
+(async function boot() {
+  const d = await fetch('/teams/cases').then(r => r.json());
+  ALL = d.cases; QTEXT = d.question_text;
+  const uniq = k => [...new Set(ALL.map(c => c[k]))].sort();
+  fillSelect('fScene', uniq('scene_type')); fillSelect('fLight', uniq('light')); fillSelect('fWeather', uniq('weather')); fillSelect('fRoad', uniq('map_road'));
+  fillSelect('fQ', [...new Set(ALL.flatMap(c => c.questions.map(q => q.q)))], v => 'Missed: ' + (QTEXT[v] || v));
+  Object.assign(F, Object.fromEntries(new URLSearchParams(location.hash.slice(1))));
+  initMap(); apply();
+  window.__ready = true;
+})();
+</script>
+</body>
+</html>

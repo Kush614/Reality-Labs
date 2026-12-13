@@ -132,3 +132,18 @@ Use only footage you have the right to use: your own dashcam clips or openly lic
   (done and pinned), plus bonuses for SF, sidewalk-robot view, night/rain/fog, and hard cases (score under 50).
   There is a daily cap. Rates are set in `.env` (`REWARD_*`). To pay real money you still need identity/KYC, a payout
   provider, terms, and fraud and duplicate checks.
+
+## Team dashboard for ADAS / AV / robot teams (`/teams.html`)
+
+This is an internal page: case details include real footage. It has:
+- **Filters:** camera, scene, light, weather, OSM road, location (SF/pinned), score band, missed question, and text search. Filters are kept in the URL hash, so a view can be shared as a link.
+- **KPIs:** mean score, miss rate, weakest scenario (n≥3), what-if contact rate, and the share of clips geolocated.
+- **Charts:**
+  - "Where the model fails": the miss rate for each judge question, which can be clicked to drill in
+  - the score histogram
+  - a scenario × conditions heatmap, with coverage gaps hatched
+  - collection priorities, which link to the contributor app's bonuses
+  - a map
+  - what-if outcomes by action
+- **Failure explorer:** sorted worst first. Each row opens a drawer with the predicted vs real video, the judge's answers and the what-ifs. It also has CSV export of the current filter and the full JSON export.
+- **Analyst assistant:** `POST /teams/chat` answers only from the current case data and is scoped to the visible filter. It cites case IDs, which are clickable, flags small samples, and makes no safety claims.

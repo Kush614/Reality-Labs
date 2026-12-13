@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from . import clips, contrib, judge, pipeline, store  # noqa: E402
+from . import clips, contrib, judge, pipeline, store, teams  # noqa: E402
 
 app = FastAPI(title="Dashcam Reality Check")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -29,7 +29,7 @@ def _media(rel):
 
 def public(rec):
     """Case record for clients: local /media URLs only (never Reactor's signed URLs)."""
-    out = {k: v for k, v in rec.items() if k not in ("start_file",)}
+    out = {k: v for k, v in rec.items() if k not in ("start_file", "contributor")}
     for k in MEDIA_KEYS:
         if out.get(k):
             out[k + "_url"] = _media(out[k])
@@ -238,6 +238,28 @@ def help_chat(body: ChatReq):
     cid = body.contributor if contrib.valid_id(body.contributor) else None
     try:
         return {"reply": contrib.help_chat([m.model_dump() for m in body.messages], cid)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except judge.JudgeError as e:
+        raise HTTPException(503, str(e))
+
+
+@app.get("/teams/cases")
+def teams_cases():
+    cs = teams.cases()
+    return {"cases": cs, "questions": teams._question_stats(cs), "question_text": teams.QUESTION_TEXT,
+            "label": "Generated illustration - not evidence, not a safety assessment."}
+
+
+class TeamsChatReq(BaseModel):
+    messages: List[ChatMsg]
+    view: Optional[List[str]] = None  # case ids currently visible under the dashboard filters
+
+
+@app.post("/teams/chat")
+def teams_chat(body: TeamsChatReq):
+    try:
+        return {"reply": teams.chat([m.model_dump() for m in body.messages], body.view)}
     except ValueError as e:
         raise HTTPException(400, str(e))
     except judge.JudgeError as e:
