@@ -88,6 +88,8 @@ export async function contributorId(): Promise<string> {
 export type EarnItem = { case_id: string; created: number; camera: string; score: number | null; status: string; cents: number; lines: string[]; where?: string | null };
 export type Earnings = {
   total_cents: number; clips: number; processing: number; payouts_live: boolean; daily_cap: number;
+  summary: { today_cents: number; today_clips: number; accepted: number; avg_score: number | null; hard_cases: number;
+    by_camera: Record<string, number> };
   rates: { key: string; label: string; cents: number }[]; items: EarnItem[];
 };
 export const getEarnings = async () => fetch(`${apiUrl}/contributors/${await contributorId()}/earnings`).then(r => json<Earnings>(r));

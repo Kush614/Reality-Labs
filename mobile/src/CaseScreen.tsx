@@ -1,9 +1,9 @@
 // Screen 2: poll the case, show the side-by-side and the score, where it was filmed, and "what if" replays.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { Case, getCase, inSF, liveMapUrl, media, startWhatIfs, Variant } from './api';
+import { Case, EarnItem, Earnings, getCase, getEarnings, inSF, liveMapUrl, media, startWhatIfs, Variant } from './api';
 
 const STAGES: Record<string, string> = {
   queued: 'Waiting in the queue',
@@ -46,6 +46,37 @@ function Labels({ names }: { names: string[] }) {
     <View style={st.labels} pointerEvents="none">
       {names.map((n, i) => <Text key={i} style={st.tag} numberOfLines={1}>{n}</Text>)}
     </View>
+  );
+}
+
+// Shown once the check is done: what this clip earned (pilot estimate) and the new total.
+function Reward({ id, openDashboard }: { id: string; openDashboard: () => void }) {
+  const [e, setE] = useState<Earnings | null>(null);
+  const [pop] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    let live = true;
+    getEarnings().then(d => { if (live) setE(d); }, () => {});
+    return () => { live = false; };
+  }, [id]);
+  const it: EarnItem | undefined = e?.items.find(i => i.case_id === id);
+  useEffect(() => {
+    if (it) Animated.spring(pop, { toValue: 1, friction: 5, tension: 80, useNativeDriver: true }).start();
+  }, [it, pop]);
+  if (!e || !it) return null; // uploaded before rewards existed, or from another phone
+  const earned = it.status === 'earned';
+  return (
+    <Animated.View style={[st.reward, !earned && st.rewardNo, { opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }] }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={st.rewardLabel}>{earned ? 'You earned' : 'No reward for this clip'}</Text>
+        {earned ? <Text style={st.rewardAmt}>+${(it.cents / 100).toFixed(2)}</Text> : null}
+        {it.lines.map((l, i) => <Text key={i} style={st.rewardLine}>{l}</Text>)}
+        <Text style={st.rewardPilot}>Pilot estimate {'\u00b7'} payouts are not live yet</Text>
+      </View>
+      <Pressable style={st.rewardBtn} onPress={openDashboard}>
+        <Text style={st.rewardTotal}>${(e.total_cents / 100).toFixed(2)}</Text>
+        <Text style={st.rewardTotalLabel}>total {'\u203A'}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -96,12 +127,12 @@ export default function CaseScreen({ id, back }: { id: string; back: () => void 
             <>
               <ActivityIndicator color="#fff" size="large" />
               <Text style={st.big}>{STAGES[c?.stage ?? 'queued'] ?? 'Working'}...</Text>
-              <Text style={st.sub}>Usually under two minutes. This screen updates by itself.</Text>
+              <Text style={st.sub}>Usually under a minute. Your reward shows here when the check is done.</Text>
               {netErr ? <Text style={st.err}>{`Can't reach the server: ${netErr}`}</Text> : null}
             </>
           )}
         </View>
-        <Pressable style={st.back} onPress={back}><Text style={st.backText}>New clip</Text></Pressable>
+        <Pressable style={st.back} onPress={back}><Text style={st.backText}>Dashboard</Text></Pressable>
       </View>
     );
   }
@@ -142,6 +173,7 @@ export default function CaseScreen({ id, back }: { id: string; back: () => void 
           </View>
         </View>
         <Text style={st.disclaimer}>Generated illustration - not evidence, not a safety assessment.</Text>
+        <Reward id={c.id} openDashboard={back} />
 
         <View style={st.section}>
           <Text style={st.h2}>Where it was filmed</Text>
@@ -214,7 +246,7 @@ export default function CaseScreen({ id, back }: { id: string; back: () => void 
           )}
         </View>
       </ScrollView>
-      <Pressable style={st.back} onPress={back}><Text style={st.backText}>New clip</Text></Pressable>
+      <Pressable style={st.back} onPress={back}><Text style={st.backText}>Dashboard</Text></Pressable>
     </View>
   );
 }
@@ -272,4 +304,14 @@ const st = StyleSheet.create({
   badge: { fontSize: 12, fontWeight: '800', letterSpacing: 1, borderWidth: 1, borderRadius: 6, paddingVertical: 3, paddingHorizontal: 8, overflow: 'hidden' },
   back: { position: 'absolute', top: 8, left: 14, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
   backText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  reward: { flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: 20, marginTop: 14, padding: 16, borderRadius: 16,
+    backgroundColor: '#0f2a1c', borderColor: '#1f6b43', borderWidth: 1 },
+  rewardNo: { backgroundColor: '#1c1c1e', borderColor: '#3a3a3c' },
+  rewardLabel: { color: '#c7f5d9', fontSize: 14, fontWeight: '700' },
+  rewardAmt: { color: '#30d158', fontSize: 40, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  rewardLine: { color: '#d1d1d6', fontSize: 13 },
+  rewardPilot: { color: '#8fb8a0', fontSize: 12, marginTop: 6 },
+  rewardBtn: { alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 18 },
+  rewardTotal: { color: '#fff', fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  rewardTotalLabel: { color: '#8e8e93', fontSize: 13 },
 });

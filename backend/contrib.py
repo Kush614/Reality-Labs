@@ -80,7 +80,17 @@ def earnings(contributor):
                      "status": status, "cents": cents, "lines": lines,
                      "where": (c.get("map_context") or {}).get("nearest_road_name")})
     rows.reverse()
-    return {"contributor": contributor, "total_cents": total, "clips": len(mine), "processing": pending,
+    today = time.strftime("%Y-%m-%d")
+    scored = [c["score"] for c in mine if c.get("status") == "done" and c.get("score") is not None]
+    summary = {
+        "today_cents": sum(r["cents"] for r in rows if time.strftime("%Y-%m-%d", time.localtime(r["created"])) == today),
+        "today_clips": per_day.get(today, 0),
+        "accepted": sum(1 for r in rows if r["status"] == "earned"),
+        "avg_score": round(sum(scored) / len(scored)) if scored else None,
+        "hard_cases": sum(1 for x in scored if x < 50),
+        "by_camera": {k: sum(1 for c in mine if c.get("camera", "car") == k) for k in ("robot", "car", "bicycle")},
+    }
+    return {"contributor": contributor, "total_cents": total, "clips": len(mine), "processing": pending, "summary": summary,
             "payouts_live": PAYOUTS_LIVE, "rates": [{"key": k, "label": v[0], "cents": v[1]} for k, v in RATES.items()],
             "daily_cap": DAILY_CAP, "items": rows}
 

@@ -1,13 +1,14 @@
 // Home + preview: record in the app or pick a video, scrub, "Use this frame", upload (with location if allowed).
 import { useEffect, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { File as FsFile, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as MediaLibrary from 'expo-media-library';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { contributorId, createCase, Earnings, getEarnings, liveMapUrl } from './api';
+import { contributorId, createCase } from './api';
 import type { Recorded } from './RecordScreen';
+import Dashboard from './Dashboard';
 
 type Place = { lat: number; lng: number; source: string } | null;
 type Clip = { uri: string; name: string; type: string; durationS: number | null; assetId: string | null; place?: Place; recorded?: boolean };
@@ -57,7 +58,6 @@ export default function PickScreen({ openCase, recorded, clearRecorded, openReco
     uri: recorded.uri, name: `recorded-${Date.now()}.mov`, type: 'video/quicktime', durationS: recorded.durationS,
     assetId: null, place: recorded.place, recorded: true,
   });
-  const [earn, setEarn] = useState<Earnings | null>(null);
   const [seconds, setSeconds] = useState<5 | 10>(5);
   const [camera, setCamera] = useState<Camera>(recorded?.camera ?? 'car');
   const [uploading, setUploading] = useState(false);
@@ -70,10 +70,6 @@ export default function PickScreen({ openCase, recorded, clearRecorded, openReco
     if (recorded) clearRecorded();
   }, [recorded, clearRecorded]);
 
-  useEffect(() => {
-    if (clip) return;
-    getEarnings().then(setEarn).catch(() => {});
-  }, [clip]);
 
   const pick = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: false, quality: 1 });
@@ -140,28 +136,7 @@ export default function PickScreen({ openCase, recorded, clearRecorded, openReco
   );
 
   if (!clip) {
-    return (
-      <View style={st.empty}>
-        <Pressable style={st.helpBtn} onPress={openHelp}><Text style={st.helpText}>? Help</Text></Pressable>
-        <Text style={st.title}>Reality Check</Text>
-        <Text style={st.sub}>Film the street from a car, a bike or at sidewalk-robot height. A world model predicts what happens next; your clip shows what really did. Clips it gets wrong help train it {'\u2014'} and earn rewards.</Text>
-        <View style={st.actions}>
-          <Pressable style={[st.bigBtn, st.bigBtnRec]} onPress={openRecord}>
-            <Text style={st.bigIcon}>{'\u23FA'}</Text><Text style={st.bigBtnText}>Record now</Text><Text style={st.bigBtnSub}>with live directions</Text>
-          </Pressable>
-          <Pressable style={st.bigBtn} onPress={pick}>
-            <Text style={st.bigIcon}>{'\u{1F39E}'}</Text><Text style={st.bigBtnText}>Upload a video</Text><Text style={st.bigBtnSub}>from your library</Text>
-          </Pressable>
-          <Pressable style={st.bigBtn} onPress={openEarnings}>
-            <Text style={st.bigIcon}>{'\u{1F4B5}'}</Text>
-            <Text style={st.bigBtnText}>{earn ? `$${(earn.total_cents / 100).toFixed(2)}` : 'My rewards'}</Text>
-            <Text style={st.bigBtnSub}>{earn ? `${earn.clips} clip${earn.clips === 1 ? '' : 's'} \u00b7 pilot estimate` : 'pilot \u00b7 estimates'}</Text>
-          </Pressable>
-        </View>
-        <Pressable style={st.secondary} onPress={() => Linking.openURL(liveMapUrl)}><Text style={st.secondaryText}>Open the SF live map {'\u203A'}</Text></Pressable>
-        <Text style={st.fine}>Use your own footage. Generated clips are illustrations - not evidence, not a safety assessment.</Text>
-      </View>
-    );
+    return <Dashboard record={openRecord} upload={pick} openEarnings={openEarnings} openCase={openCase} openHelp={openHelp} />;
   }
 
   return (
