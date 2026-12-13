@@ -175,6 +175,39 @@ def pins():
     return pipeline.pins()
 
 
+SF_BBOX = (-122.52, 37.70, -122.35, 37.84)  # west, south, east, north
+
+
+@app.get("/map/feed")
+def map_feed(bbox: Optional[str] = None):
+    """Public-safe feed for the live map: pins, scores, map context and GENERATED clips only.
+    Never the uploaded footage (raw clip, real.mp4, start frame or the side-by-side, which contains it)."""
+    w, so, e, n = (float(x) for x in bbox.split(",")) if bbox else SF_BBOX
+    out = []
+    for c in store.all_cases():
+        lat, lng = c.get("lat"), c.get("lng")
+        if lat is None or lng is None or not (w <= lng <= e and so <= lat <= n):
+            continue
+        f = (c.get("variants") or {}).get("forecast") or {}
+        files = f.get("files") or {}
+        m = c.get("map_context") or {}
+        cfs = [{"label": v.get("label"), "outcome": v.get("outcome"),
+                "video_url": _media((v.get("files") or {}).get("output.mp4"))}
+               for k, v in sorted((c.get("variants") or {}).items()) if k.startswith("cf") and v.get("status") == "done"]
+        out.append({
+            "id": c["id"], "lat": lat, "lng": lng, "camera": c.get("camera", "car"),
+            "status": c.get("status"), "stage": c.get("stage"), "score": c.get("score"), "created": c.get("created"),
+            "tags": c.get("tags"), "location_source": c.get("location_source"),
+            "map_road": pipeline._map_road(c),
+            "map_context": {k: m.get(k) for k in ("nearest_road", "nearest_road_name", "on_footway", "crossing_within_m")} if m and not m.get("error") else None,
+            "table": [{"question": r["question"], "match": r["match"], "skipped": r["skipped"]} for r in (c.get("table") or [])],
+            "generated_url": _media(files.get("output.mp4")),
+            "what_ifs": cfs,
+        })
+    out.sort(key=lambda x: x["created"] or 0, reverse=True)
+    return {"bbox": [w, so, e, n], "count": len(out), "cases": out}
+
+
 @app.get("/export")
 def export():
     return {"label": pipeline.LABEL, "cases": [public(c) for c in store.all_cases()]}

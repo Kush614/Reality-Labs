@@ -54,6 +54,14 @@ npx expo start --lan            # scan the QR code with the iPhone camera, which
 
 The backend URL can also be changed inside the app (bottom of screen 1).
 
+## SF live map
+
+`http://<mac>:8000/sf.html` is a full-screen live map of San Francisco. It checks `/map/feed` every 5 s: new uploads appear as grey pins and turn green, amber or red when scored. It has car/robot filters, a **Blocks** view (about 250 m squares with the mean score, footway vs road from OpenStreetMap) and a side panel per clip.
+
+**The map is public-safe by design.** `/map/feed` returns pins, scores, question ticks, map context and generated clips only. It never returns the uploaded footage, the start frame or the side-by-side, which contains real footage. The app asks for one-time consent saying exactly this before the first upload, and links to the map. The `/media` folder still serves everything to anyone on the network, so keep the backend on a private network.
+
+URL options: `?bbox=W,S,E,N` shows another area, `?case=<id>` opens a clip, `?view=blocks` opens the block view. The page needs WebGL.
+
 ## Sidewalk delivery robots
 
 `camera=robot` treats the clip as filmed by a small delivery robot: a low camera about 0.5 m up, moving at walking pace. The prompt says so, and the judge uses robot questions (path ahead, crossing agents, vehicles, robot motion, sidewalk vs road), robot scene types and robot what-ifs (stop, crawl, veer right). Robot scores answer different questions from car scores, so compare them within a camera (`/stats` → `camera`).

@@ -1,11 +1,12 @@
 // Screen 1: pick a dashcam video, scrub, "Use this frame", upload (with location if allowed).
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { File as FsFile, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as MediaLibrary from 'expo-media-library';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { createCase } from './api';
+import { createCase, liveMapUrl } from './api';
 
 type Clip = { uri: string; name: string; type: string; durationS: number | null; assetId: string | null };
 type Camera = 'car' | 'bicycle' | 'robot';
@@ -41,12 +42,18 @@ async function filmedAt(clip: Clip): Promise<Place> {
   return { lat: pos.coords.latitude, lng: pos.coords.longitude, source: 'phone location at upload' };
 }
 
+// One-time consent: footage is processed privately; only the score and the generated clip are public.
+const consentFile = () => new FsFile(Paths.document, 'reality-check-consent-v1.txt');
+const hasConsent = () => { try { return consentFile().exists; } catch { return false; } };
+const saveConsent = () => { try { const f = consentFile(); if (!f.exists) f.create(); } catch {} };
+
 export default function PickScreen({ openCase }: { openCase: (id: string) => void }) {
   const [clip, setClip] = useState<Clip | null>(null);
   const [seconds, setSeconds] = useState<5 | 10>(5);
   const [camera, setCamera] = useState<Camera>('car');
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
+  const [askConsent, setAskConsent] = useState(false);
   const player = useVideoPlayer(clip?.uri ?? null, p => { p.muted = true; });
 
   const pick = async () => {
@@ -62,8 +69,9 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
     });
   };
 
-  const useThisFrame = async () => {
+  const submitFrame = async () => {
     if (!clip) return;
+    if (!hasConsent()) { setAskConsent(true); return; }
     player.pause();
     const t0 = Math.round(player.currentTime * 100) / 100;
     const duration = clip.durationS ?? player.duration;
@@ -91,12 +99,33 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
     }
   };
 
+
+  const consent = (
+    <Modal visible={askConsent} transparent animationType="fade" supportedOrientations={['landscape']}>
+      <View style={st.modalBg}>
+        <View style={st.modal}>
+          <Text style={st.modalTitle}>Before you upload</Text>
+          <Text style={st.modalText}>{'\u2022'} Your clip is processed privately on the Reality Check server and is never shown on the public map.</Text>
+          <Text style={st.modalText}>{'\u2022'} The public live map shows only a pin where it was filmed, the score, and the AI-generated clip.</Text>
+          <Text style={st.modalText}>{'\u2022'} {"Only upload footage you filmed yourself in public places. Don't film people up close."}</Text>
+          <View style={{ flexDirection: 'row', gap: 12, marginTop: 14, justifyContent: 'flex-end' }}>
+            <Pressable style={st.secondary} onPress={() => setAskConsent(false)}><Text style={st.secondaryText}>Not now</Text></Pressable>
+            <Pressable style={[st.primary, { marginTop: 0 }]} onPress={() => { saveConsent(); setAskConsent(false); submitFrame(); }}>
+              <Text style={st.primaryText}>I agree, upload</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+
   if (!clip) {
     return (
       <View style={st.empty}>
         <Text style={st.title}>Reality Check</Text>
         <Text style={st.sub}>Pick a clip from a car dashcam, a bike or a sidewalk delivery robot, choose a moment, and see whether the world model predicts what really happened next.</Text>
-        <Pressable style={st.primary} onPress={pick}><Text style={st.primaryText}>Choose dashcam video</Text></Pressable>
+        <Pressable style={st.primary} onPress={pick}><Text style={st.primaryText}>Choose video</Text></Pressable>
+        <Pressable style={st.secondary} onPress={() => Linking.openURL(liveMapUrl)}><Text style={st.secondaryText}>Open the SF live map</Text></Pressable>
         <Text style={st.fine}>Use your own footage. Generated clips are illustrations - not evidence, not a safety assessment.</Text>
       </View>
     );
@@ -104,6 +133,7 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
 
   return (
     <View style={st.fill}>
+      {consent}
       <VideoView player={player} style={st.fill} nativeControls contentFit="contain" />
       <View style={st.bar}>
         <Pressable style={st.secondary} onPress={pick} disabled={uploading}><Text style={st.secondaryText}>Change video</Text></Pressable>
@@ -121,7 +151,7 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
             </Pressable>
           ))}
         </View>
-        <Pressable style={[st.primary, { marginTop: 0 }]} onPress={useThisFrame} disabled={uploading}>
+        <Pressable style={[st.primary, { marginTop: 0 }]} onPress={submitFrame} disabled={uploading}>
           {uploading ? <Text style={st.primaryText}>{progress ?? '...'}</Text> : <Text style={st.primaryText}>Use this frame</Text>}
         </Pressable>
       </View>
@@ -141,6 +171,10 @@ const st = StyleSheet.create({
   primaryText: { color: '#000', fontSize: 16, fontWeight: '700' },
   secondary: { paddingVertical: 10, paddingHorizontal: 14 },
   secondaryText: { color: '#fff', fontSize: 15 },
+  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' },
+  modal: { backgroundColor: '#1c1c1e', borderRadius: 16, padding: 22, maxWidth: 560, gap: 6 },
+  modalTitle: { color: '#fff', fontSize: 20, fontWeight: '700', marginBottom: 6 },
+  modalText: { color: '#d1d1d6', fontSize: 15 },
   segment: { flexDirection: 'row', backgroundColor: 'rgba(118,118,128,0.35)', borderRadius: 9, padding: 2 },
   segItem: { paddingVertical: 7, paddingHorizontal: 14, borderRadius: 7 },
   segOn: { backgroundColor: '#fff' },

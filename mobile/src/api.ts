@@ -2,6 +2,10 @@
 import { File, UploadType } from 'expo-file-system';
 
 const apiUrl = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+export const liveMapUrl = `${apiUrl}/sf.html`;
+export const SF_BBOX = [-122.52, 37.70, -122.35, 37.84]; // west, south, east, north
+export const inSF = (lat?: number | null, lng?: number | null) =>
+  lat != null && lng != null && lng >= SF_BBOX[0] && lng <= SF_BBOX[2] && lat >= SF_BBOX[1] && lat <= SF_BBOX[3];
 export const media = (path?: string | null) => (path ? apiUrl + path : null);
 
 export type Row = { question: string; predicted: string; real: string; match: boolean | null; skipped: boolean; note?: string };

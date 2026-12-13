@@ -32,3 +32,21 @@ class HttpFile(io.RawIOBase):
 def open_zip(url):
     import zipfile
     return zipfile.ZipFile(io.BufferedReader(HttpFile(url), buffer_size=4 << 20))
+
+
+def read_member(url, info):
+    """Fetch one zip member directly with a single range request (thread-safe, unlike ZipFile.read)."""
+    import struct
+    import zlib
+    start = info.header_offset
+    end = start + 30 + len(info.filename.encode()) + 1024 + info.compress_size
+    r = requests.get(url, headers={"Range": f"bytes={start}-{end}"}, timeout=120)
+    r.raise_for_status()
+    buf = r.content
+    name_len, extra_len = struct.unpack("<HH", buf[26:30])
+    data = buf[30 + name_len + extra_len: 30 + name_len + extra_len + info.compress_size]
+    if info.compress_type == 8:
+        return zlib.decompress(data, -15)
+    if info.compress_type == 0:
+        return data
+    raise ValueError(f"unsupported compression {info.compress_type}")

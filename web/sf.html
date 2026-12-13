@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reality Check · San Francisco live map</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root { --bg: #0f1115; --panel: rgba(18,20,26,.94); --line: #2a2e38; --text: #e8eaf0; --dim: #8b91a0;
+          --good: #2fb47c; --mid: #e0a526; --bad: #e0524f; --pending: #8b91a0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 -apple-system, system-ui, sans-serif; }
+  #map { position: absolute; inset: 0; }
+  .bar { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+         background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; z-index: 2; }
+  .bar h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .live { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); animation: pulse 2s infinite; }
+  .dot.off { background: var(--bad); animation: none; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .seg { display: inline-flex; background: #1c1f27; border-radius: 8px; padding: 2px; }
+  .seg button { background: none; border: 0; color: var(--text); padding: 5px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
+  .seg button.on { background: #e8eaf0; color: #000; font-weight: 600; }
+  .stat { color: var(--dim); font-size: 13px; }
+  .stat b { color: var(--text); }
+  .spacer { flex: 1; }
+  .legend { position: absolute; left: 12px; bottom: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+            padding: 10px 12px; font-size: 12px; z-index: 2; }
+  .legend div { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+  .sw { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .sq { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+  #side { position: absolute; top: 76px; right: 12px; bottom: 28px; width: min(420px, calc(100% - 24px)); overflow-y: auto;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; z-index: 2; display: none; }
+  #side h2 { font-size: 15px; margin: 0 0 4px; }
+  #side .close { float: right; background: none; border: 0; color: var(--dim); font-size: 20px; cursor: pointer; }
+  #side video { width: 100%; border-radius: 8px; background: #000; margin-top: 8px; }
+  .big { font-size: 40px; font-weight: 800; }
+  .dim { color: var(--dim); }
+  .warn { color: #ffd60a; font-size: 12px; }
+  .q { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 4px 0; }
+  .ok { color: var(--good); } .x { color: var(--bad); }
+  .badge { font-size: 11px; font-weight: 700; border: 1px solid; border-radius: 5px; padding: 1px 6px; }
+  .empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); border: 1px solid var(--line);
+           border-radius: 12px; padding: 18px 22px; max-width: 420px; text-align: center; z-index: 2; display: none; }
+  .new { animation: flash 1.2s 3; }
+  @keyframes flash { 50% { background: #2fb47c33; } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="bar">
+  <h1 id="title">Reality Check · San Francisco</h1>
+  <span class="live"><span class="dot" id="dot"></span><span id="updated">connecting...</span></span>
+  <span class="spacer"></span>
+  <span class="stat" id="counts"></span>
+  <span class="seg" id="camSeg"><button data-v="all" class="on">All</button><button data-v="car">Car</button><button data-v="robot">Robot</button></span>
+  <span class="seg" id="viewSeg"><button data-v="pins" class="on">Pins</button><button data-v="blocks">Blocks</button></span>
+</div>
+
+<div class="legend">
+  <div><b>World model vs reality</b></div>
+  <div><span class="sw" style="background:var(--good)"></span>score 75+ (prediction matched)</div>
+  <div><span class="sw" style="background:var(--mid)"></span>50-74</div>
+  <div><span class="sw" style="background:var(--bad)"></span>under 50 (missed what happened)</div>
+  <div><span class="sw" style="background:var(--pending)"></span>processing</div>
+  <div><span class="sw" style="background:transparent;border:2px solid #fff"></span>white ring = sidewalk robot</div>
+  <div class="dim" style="margin-top:6px">Blocks: ~250 m squares, mean score.<br>Map © OpenStreetMap contributors</div>
+</div>
+
+<div class="empty" id="empty">
+  <b>No clips here yet.</b>
+  <p class="dim">Film a street or sidewalk in San Francisco with the Reality Check app. Pins appear here within seconds of upload and get a score a minute or two later.</p>
+</div>
+
+<aside id="side"></aside>
+
+<script>
+const API = location.protocol.startsWith('http') ? '' : (window.API_URL || 'http://localhost:8000');
+const params = new URLSearchParams(location.search);
+// ?bbox=W,S,E,N shows another area (for testing); default is San Francisco.
+const BBOX = (params.get('bbox') || '-122.52,37.70,-122.35,37.84').split(',').map(Number);
+if (params.get('bbox')) document.getElementById('title').textContent = 'Reality Check · live map';
+const CELL = { lat: 0.00225, lng: 0.00285 };  // ~250 m at SF's latitude
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const color = s => s == null ? '#8b91a0' : s >= 75 ? '#2fb47c' : s >= 50 ? '#e0a526' : '#e0524f';
+const OUT = { clear: '#2fb47c', close: '#e0a526', contact: '#e0524f' };
+
+let cases = [], known = new Set(), cam = 'all', view = 'pins', selected = null, first = true, ready = false;
+const hasGL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
+if (!hasGL) { document.getElementById('empty').innerHTML = '<b>This browser cannot draw the map (WebGL is off).</b><p class="dim">Open this page in Chrome, Safari or Firefox with hardware acceleration on.</p>'; }
+
+const map = new maplibregl.Map({
+  container: 'map',
+  style: { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256,
+           attribution: '© OpenStreetMap contributors' } },
+           layers: [{ id: 'osm', type: 'raster', source: 'osm', paint: { 'raster-saturation': -0.6, 'raster-brightness-max': 0.75 } }] },
+  bounds: [[BBOX[0], BBOX[1]], [BBOX[2], BBOX[3]]], fitBoundsOptions: { padding: 40 },
+});
+map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+
+map.on('load', () => {
+  map.addSource('cases', { type: 'geojson', data: fc([]) });
+  map.addSource('blocks', { type: 'geojson', data: fc([]) });
+  map.addLayer({ id: 'blocks-fill', type: 'fill', source: 'blocks', layout: { visibility: 'none' },
+    paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.45, 'fill-outline-color': '#ffffff' } });
+  map.addLayer({ id: 'blocks-label', type: 'symbol', source: 'blocks', layout: { visibility: 'none', 'text-field': ['get', 'label'], 'text-size': 12 },
+    paint: { 'text-color': '#fff', 'text-halo-color': '#000', 'text-halo-width': 1.2 } });
+  map.addLayer({ id: 'pins', type: 'circle', source: 'cases', paint: {
+    'circle-radius': ['case', ['get', 'selected'], 11, 7],
+    'circle-color': ['get', 'color'],
+    'circle-stroke-width': ['case', ['==', ['get', 'camera'], 'robot'], 2.5, 0.8],
+    'circle-stroke-color': ['case', ['==', ['get', 'camera'], 'robot'], '#ffffff', '#000000'],
+    'circle-opacity': ['case', ['get', 'pending'], 0.55, 0.95] } });
+  map.on('click', 'pins', e => openCase(e.features[0].properties.id));
+  map.on('mouseenter', 'pins', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'pins', () => map.getCanvas().style.cursor = '');
+  ready = true;
+  draw();
+  map.on('click', 'blocks-fill', e => {
+    const p = e.features[0].properties;
+    new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<div style="color:#000"><b>Block mean ${p.mean}</b><br>${p.n} clip(s)<br>footway: ${p.foot} · road: ${p.road}</div>`).addTo(map);
+  });
+});
+poll();  // data keeps flowing even before (or without) the map
+
+function fc(features) { return { type: 'FeatureCollection', features }; }
+function visible() { return cases.filter(c => cam === 'all' || c.camera === cam); }
+
+async function poll() {
+  try {
+    const r = await fetch(`${API}/map/feed?bbox=${BBOX.join(',')}`);
+    const j = await r.json();
+    const fresh = j.cases.filter(c => !known.has(c.id + c.status));
+    cases = j.cases;
+    cases.forEach(c => known.add(c.id + c.status));
+    draw();
+    document.getElementById('dot').classList.remove('off');
+    document.getElementById('updated').textContent = `live · updated ${new Date().toLocaleTimeString()}`;
+    if (!first && fresh.length) flash();
+    if (first && params.get('case')) openCase(params.get('case'));
+    else if (selected) openCase(selected, true);
+    if (first && params.get('view') === 'blocks' && ready) document.querySelector('#viewSeg button[data-v=blocks]').click();
+    first = false;
+  } catch (e) {
+    document.getElementById('dot').classList.add('off');
+    document.getElementById('updated').textContent = 'cannot reach the server, retrying';
+  }
+  setTimeout(poll, 5000);
+}
+
+function flash() { const b = document.querySelector('.bar'); b.classList.remove('new'); void b.offsetWidth; b.classList.add('new'); }
+
+function draw() {
+  const vs = visible();
+  const scored = vs.filter(c => c.score != null);
+  const pending = vs.filter(c => c.status === 'queued' || c.status === 'running').length;
+  const mean = scored.length ? Math.round(scored.reduce((a, c) => a + c.score, 0) / scored.length) : '-';
+  document.getElementById('counts').innerHTML = `<b>${vs.length}</b> clips · <b>${scored.length}</b> scored · <b>${pending}</b> processing · mean <b>${mean}</b>`;
+  document.getElementById('empty').style.display = (vs.length && hasGL) ? 'none' : 'block';
+  if (!ready) return;
+  map.getSource('cases').setData(fc(vs.map(c => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
+    properties: { id: c.id, camera: c.camera, color: color(c.score), pending: c.score == null, selected: c.id === selected } }))));
+  // blocks: ~250 m cells, mean score, split footway vs road
+  const cells = {};
+  for (const c of scored) {
+    const i = Math.floor(c.lat / CELL.lat), j = Math.floor(c.lng / CELL.lng), k = i + ':' + j;
+    (cells[k] ||= { i, j, all: [], foot: [], road: [] }).all.push(c.score);
+    (c.map_road === 'footway' ? cells[k].foot : cells[k].road).push(c.score);
+  }
+  const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : '-';
+  map.getSource('blocks').setData(fc(Object.values(cells).map(b => {
+    const [s, w] = [b.i * CELL.lat, b.j * CELL.lng], [n, e] = [s + CELL.lat, w + CELL.lng];
+    const m = avg(b.all);
+    return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] },
+      properties: { color: color(m), mean: m, n: b.all.length, label: `${m} (${b.all.length})`, foot: avg(b.foot), road: avg(b.road) } };
+  })));
+}
+
+function openCase(id, refreshOnly) {
+  const c = cases.find(x => x.id === id);
+  const side = document.getElementById('side');
+  if (!c) { side.style.display = 'none'; selected = null; return; }
+  if (refreshOnly && side.dataset.sig === c.id + c.status + (c.what_ifs || []).length) return;
+  selected = id; draw();  // side panel works without the map too
+  side.dataset.sig = c.id + c.status + (c.what_ifs || []).length;
+  const m = c.map_context;
+  const mapTxt = m ? (m.on_footway ? 'on a footway' : m.nearest_road ? `${m.nearest_road} road${m.nearest_road_name ? ' (' + m.nearest_road_name + ')' : ''}` : 'no road within 30 m')
+    + (m.crossing_within_m != null ? ` · crossing ${Math.round(m.crossing_within_m)} m away` : '') : 'map context pending';
+  const tags = c.tags ? `${c.tags.scene_type} · ${c.tags.light} · ${c.tags.weather}` : '';
+  side.innerHTML = `<button class="close" onclick="closeSide()">×</button>
+    <h2>${c.camera === 'robot' ? 'Sidewalk robot' : c.camera === 'bicycle' ? 'Bicycle' : 'Car'} clip</h2>
+    <div class="dim">${new Date((c.created || 0) * 1000).toLocaleString()} · ${esc(tags)}</div>
+    <div class="dim">OpenStreetMap: ${esc(mapTxt)}</div>
+    ${c.score != null ? `<div class="big" style="color:${color(c.score)}">${c.score}</div><div class="dim">match score: how well the world model predicted what really happened next</div>`
+      : `<p class="dim">${c.status === 'failed' ? 'Could not be scored.' : `Processing: ${esc(c.stage)}...`}</p>`}
+    ${c.generated_url ? `<video src="${API}${c.generated_url}" autoplay loop muted playsinline></video>
+      <div class="warn">Generated illustration by the world model - not the real footage, not evidence, not a safety assessment.</div>` : ''}
+    ${(c.table || []).length ? `<div style="margin-top:10px">${c.table.map(r => `<div class="q"><span>${esc(r.question.replace(/_/g, ' '))}</span>
+      <span>${r.skipped ? '<span class="dim">-</span>' : r.match ? '<span class="ok">✓ matched</span>' : '<span class="x">✗ missed</span>'}</span></div>`).join('')}</div>` : ''}
+    ${(c.what_ifs || []).length ? `<h2 style="margin-top:14px">What if?</h2>${c.what_ifs.map(w => `<div class="q"><span>${esc(w.label)}</span>
+      <span class="badge" style="color:${OUT[w.outcome] || '#fff'}">${esc((w.outcome || '').toUpperCase())}</span></div>`).join('')}` : ''}
+    <p class="dim" style="margin-top:14px">Uploaded footage is processed privately and never shown on this map.</p>`;
+  side.style.display = 'block';
+}
+function closeSide() { selected = null; document.getElementById('side').style.display = 'none'; draw(); }
+
+for (const [segId, set] of [['camSeg', v => cam = v], ['viewSeg', v => view = v]]) {
+  document.getElementById(segId).addEventListener('click', e => {
+    if (!e.target.dataset.v) return;
+    document.querySelectorAll(`#${segId} button`).forEach(b => b.classList.toggle('on', b === e.target));
+    set(e.target.dataset.v);
+    const blocks = view === 'blocks';
+    for (const l of ['blocks-fill', 'blocks-label']) map.setLayoutProperty(l, 'visibility', blocks ? 'visible' : 'none');
+    map.setLayoutProperty('pins', 'visibility', blocks ? 'none' : 'visible');
+    draw();
+  });
+}
+</script>
+</body>
+</html>

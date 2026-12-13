@@ -15,7 +15,8 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from backend.httpzip import open_zip  # noqa: E402
+from backend.httpzip import open_zip, read_member  # noqa: E402
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 
 BASE = "https://frodobots-2k-dataset.s3.ap-southeast-1.amazonaws.com/output_rides_{}.zip"
 OUT = ROOT / "data" / "clips" / "frodobots"
@@ -69,6 +70,7 @@ def main():
     ap.add_argument("--per-area", type=int, default=2, help="max cases per ~10 km area")
     ap.add_argument("--api", default="http://localhost:8000")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--bbox", help="only rides whose GPS falls in west,south,east,north (e.g. San Francisco: -122.52,37.70,-122.35,37.84)")
     a = ap.parse_args()
 
     url = BASE.format(a.part)
@@ -77,6 +79,26 @@ def main():
     rides = sorted({n.split("/")[1] for n in names if n.count("/") >= 2 and "/ride_" in n})
     print(f"part {a.part}: {len(rides)} rides")
     step = max(1, len(rides) // (a.rides * 3))
+    if a.bbox:
+        w, so, e, n = (float(x) for x in a.bbox.split(","))
+        infos = {i.filename: i for i in z.infolist()}
+
+        def inside(ride):
+            rid = ride.split("_")[1]
+            info = infos.get(f"output_rides_{a.part}/{ride}/gps_data_{rid}.csv")
+            if not info:
+                return None
+            try:
+                pts = list(csv.DictReader(io.StringIO(read_member(url, info).decode())))
+            except Exception:
+                return None
+            hits = sum(1 for r in pts if r.get("latitude") and w <= float(r["longitude"]) <= e and so <= float(r["latitude"]) <= n)
+            return ride if pts and hits >= len(pts) / 2 else None
+
+        with ThreadPoolExecutor(16) as ex:
+            rides = [r for r in ex.map(inside, rides) if r]
+        print(f"  {len(rides)} ride(s) inside the bbox")
+        step = 1
     made, per_area = 0, {}
     for ride in rides[::step]:
         if made >= a.rides:

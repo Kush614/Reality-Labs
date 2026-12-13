@@ -1,9 +1,9 @@
 // Screen 2: poll the case, show the side-by-side and the score, where it was filmed, and "what if" replays.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { Case, getCase, media, startWhatIfs, Variant } from './api';
+import { Case, getCase, inSF, liveMapUrl, media, startWhatIfs, Variant } from './api';
 
 const STAGES: Record<string, string> = {
   queued: 'Waiting in the queue',
@@ -162,6 +162,11 @@ export default function CaseScreen({ id, back }: { id: string; back: () => void 
               </MapView>
             </>
           ) : <Text style={st.sub2}>No location: the video had none saved, and none was added.</Text>}
+          {inSF(c.lat, c.lng) ? (
+            <Pressable onPress={() => Linking.openURL(`${liveMapUrl}?case=${c.id}`)} style={st.secondary}>
+              <Text style={st.secondaryText}>On the SF live map: open it</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         <View style={st.section}>
