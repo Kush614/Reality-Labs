@@ -50,10 +50,23 @@ def main():
     f.add_argument("--lng", type=float)
     f.add_argument("--camera", default="car", choices=["car", "bicycle"])
     f.add_argument("--source", help="where the clip came from (own dashcam, dataset name + licence)")
+    sh = sub.add_parser("share", help="postable copy: label burned in, optional downscale and manual blur boxes")
+    sh.add_argument("case_id")
+    sh.add_argument("--what", default="side_by_side", choices=["side_by_side", "cf_stack", "sc_stack"])
+    sh.add_argument("--width", type=int, default=1248, help="output width (smaller makes distant plates unreadable)")
+    sh.add_argument("--blur", action="append", default=[], help="x,y,w,h or x,y,w,h@t1-t2 in source pixels; repeatable")
     sub.add_parser("stats")
     a = ap.parse_args()
     if a.cmd == "forecast":
         raise SystemExit(forecast(a))
+    if a.cmd == "share":
+        from . import share
+        rec = store.get(a.case_id)
+        out = store.case_dir(a.case_id) / f"share_{a.what}.mp4"
+        res = share.make_share(store.absp(rec[a.what]), out, [share.parse_box(b) for b in a.blur], a.width)
+        print(res["path"])
+        print("No automatic face/plate blurring: watch the whole clip before posting it.")
+        return
     print(json.dumps(pipeline.stats(), indent=2))
 
 

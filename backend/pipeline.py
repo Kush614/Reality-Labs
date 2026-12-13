@@ -145,9 +145,20 @@ def _generate_once(cid, key, prompt, seed, mode, seconds):
     if HALT["reason"]:
         raise rc.CreditsError(HALT["reason"], code="credits")
     file_id = _start_file_id(cid)
-    _set_variant(cid, key, gen_status="waiting for rate limit")
-    LIMIT.acquire()
-    gid = rc.create_generation(prompt, seconds, seed, file_id, mode)  # never retried
+    for attempt in range(6):
+        _set_variant(cid, key, gen_status="waiting for rate limit")
+        LIMIT.acquire()
+        try:
+            # Network errors are never retried (the generation may exist). Only an explicit
+            # 429 rejection, where Reactor created nothing, is backed off and tried again.
+            gid = rc.create_generation(prompt, seconds, seed, file_id, mode)
+            break
+        except rc.ReactorError as e:
+            if e.code != "rate_limited" or attempt == 5:
+                raise
+            wait = max(10.0, e.retry_after or 10.0) * (attempt + 1)
+            _set_variant(cid, key, gen_status=f"rate limited by Reactor; retrying in {wait:.0f}s")
+            time.sleep(wait)
     _set_variant(cid, key, gen_id=gid, gen_status="queued", seed=seed, prompt_mode=mode, prompt=prompt)
     gen = rc.wait_for(gid, on_status=lambda s: _set_variant(cid, key, gen_status=s))
     paths = rc.download_files(gen, store.case_dir(cid) / key)

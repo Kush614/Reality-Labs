@@ -135,6 +135,34 @@ def rerun(cid: str):
     return {"case_id": cid}
 
 
+SHAREABLE = {"side_by_side": "side_by_side", "cf_stack": "cf_stack", "sc_stack": "sc_stack"}
+
+
+class ShareReq(BaseModel):
+    what: str = "side_by_side"
+    width: Optional[int] = 1248
+    blur: List[str] = []  # "x,y,w,h" or "x,y,w,h@t1-t2"
+
+
+@app.post("/cases/{cid}/share")
+def share(cid: str, body: Optional[ShareReq] = None):
+    """Postable copy with the label burned in. No automatic face/plate blurring: watch it before posting."""
+    from . import share as share_mod
+    body = body or ShareReq()
+    rec = _get(cid)
+    if body.what not in SHAREABLE or not rec.get(body.what):
+        raise HTTPException(404, f"nothing to share for '{body.what}' yet")
+    try:
+        boxes = [share_mod.parse_box(b) for b in body.blur]
+    except ValueError:
+        raise HTTPException(400, "blur boxes look like 'x,y,w,h' or 'x,y,w,h@t1-t2'")
+    out = store.case_dir(cid) / f"share_{body.what}.mp4"
+    share_mod.make_share(store.absp(rec[body.what]), out, boxes, body.width)
+    store.update(cid, lambda r: r.setdefault("shares", {}).__setitem__(body.what, store.rel(out)))
+    return {"url": _media(store.rel(out)),
+            "warning": "No automatic face or plate blurring. Watch the whole clip before posting it."}
+
+
 @app.get("/stats")
 def stats():
     return pipeline.stats()

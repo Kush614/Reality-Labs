@@ -16,9 +16,18 @@ MODEL = "reactor/fast-pan2"
 
 
 class ReactorError(RuntimeError):
-    def __init__(self, message, code=None):
+    def __init__(self, message, code=None, retry_after=None):
         super().__init__(message)
         self.code = code
+        self.retry_after = retry_after
+
+
+MAX_PROMPT_TOKENS = 1536
+
+
+def estimate_tokens(text):
+    """Conservative estimate (about 3.2 characters per token). Reactor rejects prompts over 1536 tokens."""
+    return int(len(text) / 3.2) + 1
 
 
 class CreditsError(ReactorError):
@@ -63,6 +72,9 @@ def create_generation(prompt, seconds=5, seed=1000, starting_frame=None, prompt_
     }
     if starting_frame:
         inp["starting_frame"] = starting_frame
+    if estimate_tokens(inp["prompt"]) > MAX_PROMPT_TOKENS:
+        raise ReactorError(f"prompt is about {estimate_tokens(inp['prompt'])} tokens; the limit is {MAX_PROMPT_TOKENS}",
+                           code="prompt_too_long")
     # No automatic retry here: the generation may already have started and be billed.
     r = requests.post(
         f"{API}/generations", headers=_headers(), json={"model": MODEL, "input": inp}, timeout=30
@@ -70,7 +82,9 @@ def create_generation(prompt, seconds=5, seed=1000, starting_frame=None, prompt_
     if r.status_code == 402:
         raise CreditsError(f"Reactor credits or spend limit reached (402): {r.text}", code="credits")
     if r.status_code == 429:
-        raise ReactorError(f"rate limited (429): {r.text}", code="rate_limited")
+        # A 429 is a definite rejection: nothing was created, so the caller may back off and try again.
+        raise ReactorError(f"rate limited (429): {r.text}", code="rate_limited",
+                           retry_after=float(r.headers.get("Retry-After", 10)))
     if r.status_code != 202:
         raise ReactorError(f"create failed {r.status_code}: {r.text}", code=f"http_{r.status_code}")
     return r.json()["id"]
