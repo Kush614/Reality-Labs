@@ -43,6 +43,7 @@
   .badge { font-size: 11px; font-weight: 700; border: 1px solid; border-radius: 5px; padding: 1px 6px; }
   .empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); border: 1px solid var(--line);
            border-radius: 12px; padding: 18px 22px; max-width: 420px; text-align: center; z-index: 2; display: none; }
+  .blabel { color: #fff; font-weight: 700; font-size: 12px; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
   .new { animation: flash 1.2s 3; }
   @keyframes flash { 50% { background: #2fb47c33; } }
 </style>
@@ -87,7 +88,8 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const color = s => s == null ? '#8b91a0' : s >= 75 ? '#2fb47c' : s >= 50 ? '#e0a526' : '#e0524f';
 const OUT = { clear: '#2fb47c', close: '#e0a526', contact: '#e0524f' };
 
-let cases = [], known = new Set(), cam = 'all', view = 'pins', selected = null, first = true, ready = false;
+let labels = [];  // block labels as HTML markers (the raster style has no font source)
+let cases = [], known = new Set(), cam = 'all', view = params.get('view') === 'blocks' ? 'blocks' : 'pins', selected = null, first = true, ready = false;
 const hasGL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 if (!hasGL) { document.getElementById('empty').innerHTML = '<b>This browser cannot draw the map (WebGL is off).</b><p class="dim">Open this page in Chrome, Safari or Firefox with hardware acceleration on.</p>'; }
 
@@ -103,14 +105,12 @@ map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
 map.on('load', () => {
   map.addSource('cases', { type: 'geojson', data: fc([]) });
   map.addSource('blocks', { type: 'geojson', data: fc([]) });
-  map.addLayer({ id: 'blocks-fill', type: 'fill', source: 'blocks', layout: { visibility: 'none' },
+  map.addLayer({ id: 'blocks-fill', type: 'fill', source: 'blocks', layout: { visibility: view === 'blocks' ? 'visible' : 'none' },
     paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.45, 'fill-outline-color': '#ffffff' } });
-  map.addLayer({ id: 'blocks-label', type: 'symbol', source: 'blocks', layout: { visibility: 'none', 'text-field': ['get', 'label'], 'text-size': 12 },
-    paint: { 'text-color': '#fff', 'text-halo-color': '#000', 'text-halo-width': 1.2 } });
-  map.addLayer({ id: 'pins', type: 'circle', source: 'cases', paint: {
+  map.addLayer({ id: 'pins', type: 'circle', source: 'cases', layout: { visibility: view === 'blocks' ? 'none' : 'visible' }, paint: {
     'circle-radius': ['case', ['get', 'selected'], 11, 7],
     'circle-color': ['get', 'color'],
-    'circle-stroke-width': ['case', ['==', ['get', 'camera'], 'robot'], 2.5, 0.8],
+    'circle-stroke-width': ['case', ['==', ['get', 'camera'], 'robot'], 3.5, 0.8],
     'circle-stroke-color': ['case', ['==', ['get', 'camera'], 'robot'], '#ffffff', '#000000'],
     'circle-opacity': ['case', ['get', 'pending'], 0.55, 0.95] } });
   map.on('click', 'pins', e => openCase(e.features[0].properties.id));
@@ -118,6 +118,7 @@ map.on('load', () => {
   map.on('mouseleave', 'pins', () => map.getCanvas().style.cursor = '');
   ready = true;
   draw();
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   map.on('click', 'blocks-fill', e => {
     const p = e.features[0].properties;
     new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<div style="color:#000"><b>Block mean ${p.mean}</b><br>${p.n} clip(s)<br>footway: ${p.foot} · road: ${p.road}</div>`).addTo(map);
@@ -141,7 +142,6 @@ async function poll() {
     if (!first && fresh.length) flash();
     if (first && params.get('case')) openCase(params.get('case'));
     else if (selected) openCase(selected, true);
-    if (first && params.get('view') === 'blocks' && ready) document.querySelector('#viewSeg button[data-v=blocks]').click();
     first = false;
   } catch (e) {
     document.getElementById('dot').classList.add('off');
@@ -170,9 +170,15 @@ function draw() {
     (c.map_road === 'footway' ? cells[k].foot : cells[k].road).push(c.score);
   }
   const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : '-';
+  labels.forEach(m => m.remove()); labels = [];
   map.getSource('blocks').setData(fc(Object.values(cells).map(b => {
     const [s, w] = [b.i * CELL.lat, b.j * CELL.lng], [n, e] = [s + CELL.lat, w + CELL.lng];
     const m = avg(b.all);
+    if (view === 'blocks') {
+      const el = document.createElement('div');
+      el.className = 'blabel'; el.textContent = `${m} · ${b.all.length}`;
+      labels.push(new maplibregl.Marker({ element: el }).setLngLat([(w + e) / 2, (s + n) / 2]).addTo(map));
+    }
     return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] },
       properties: { color: color(m), mean: m, n: b.all.length, label: `${m} (${b.all.length})`, foot: avg(b.foot), road: avg(b.road) } };
   })));
@@ -212,7 +218,7 @@ for (const [segId, set] of [['camSeg', v => cam = v], ['viewSeg', v => view = v]
     document.querySelectorAll(`#${segId} button`).forEach(b => b.classList.toggle('on', b === e.target));
     set(e.target.dataset.v);
     const blocks = view === 'blocks';
-    for (const l of ['blocks-fill', 'blocks-label']) map.setLayoutProperty(l, 'visibility', blocks ? 'visible' : 'none');
+    map.setLayoutProperty('blocks-fill', 'visibility', blocks ? 'visible' : 'none');
     map.setLayoutProperty('pins', 'visibility', blocks ? 'none' : 'visible');
     draw();
   });
