@@ -54,6 +54,24 @@ npx expo start --lan            # scan the QR code with the iPhone camera, which
 
 The backend URL can also be changed inside the app (bottom of screen 1).
 
+## Sidewalk delivery robots
+
+`camera=robot` treats the clip as filmed by a small delivery robot: a low camera about 0.5 m up, moving at walking pace. The prompt says so, and the judge uses robot questions (path ahead, crossing agents, vehicles, robot motion, sidewalk vs road), robot scene types and robot what-ifs (stop, crawl, veer right). Robot scores answer different questions from car scores, so compare them within a camera (`/stats` → `camera`).
+
+**FrodoBots-2K** (CC BY-SA 4.0): about 2,000 h of teleoperated sidewalk robots in more than 10 cities, with GPS. The parts are 6 to 95 GB each. The importer reads them with HTTP range requests and pulls only one 16.5 s front-camera segment per ride (about 3 MB). It picks a window where the control log shows the robot rolling steadily forward and pins the case at the dataset's GPS fix. **Faces are not blurred in this dataset: internal use only, never post.**
+
+```bash
+.venv/bin/python scripts/import_frodobots.py --part 0 --rides 5 --dry-run   # then drop --dry-run
+```
+
+## Street-level imagery (Mapillary)
+
+`scripts/import_mapillary.py --bbox W,S,E,N --camera car` finds Mapillary sequences whose photos are no more than 2 s apart and stitches them at their real capture times into the "real" clip. Mapillary imagery is CC BY-SA 4.0, and Mapillary has already blurred faces and plates. It needs a free `MAPILLARY_TOKEN` in `.env`. Google Street View is not used: its terms do not allow building datasets from the imagery, and it has no time-ordered continuation.
+
+## Map context (OpenStreetMap)
+
+Every pinned case gets `map_context` from the public Overpass API (free, no key, ODbL): the nearest road class, whether the pin is on a mapped footway, the sidewalk tag, and the distance to a crossing. `/stats` → `map_road` groups accuracy by what the map says. Backfill with `.venv/bin/python -m backend.cli map-context`.
+
 ## Sharing clips
 
 ```bash

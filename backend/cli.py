@@ -48,7 +48,7 @@ def main():
     f.add_argument("--crop", help='ffmpeg crop "w:h:x:y" applied before scaling (removes burned-in text)')
     f.add_argument("--lat", type=float)
     f.add_argument("--lng", type=float)
-    f.add_argument("--camera", default="car", choices=["car", "bicycle"])
+    f.add_argument("--camera", default="car", choices=["car", "bicycle", "robot"])
     f.add_argument("--source", help="where the clip came from (own dashcam, dataset name + licence)")
     sh = sub.add_parser("share", help="postable copy: label burned in, optional downscale and manual blur boxes")
     sh.add_argument("case_id")
@@ -56,7 +56,17 @@ def main():
     sh.add_argument("--width", type=int, default=1248, help="output width (smaller makes distant plates unreadable)")
     sh.add_argument("--blur", action="append", default=[], help="x,y,w,h or x,y,w,h@t1-t2 in source pixels; repeatable")
     sub.add_parser("stats")
+    sub.add_parser("map-context", help="add OpenStreetMap road/sidewalk/crossing tags to every pinned case")
     a = ap.parse_args()
+    if a.cmd == "map-context":
+        import time
+        from . import mapctx
+        for rec in store.all_cases():
+            if rec.get("lat") is not None and (not rec.get("map_context") or rec["map_context"].get("error")):
+                ctx = mapctx.tag_case(rec["id"])
+                print(rec["id"], ctx)
+                time.sleep(2)  # be gentle with the public Overpass servers
+        return
     if a.cmd == "forecast":
         raise SystemExit(forecast(a))
     if a.cmd == "share":

@@ -11,7 +11,8 @@ export type Case = {
   t0: number; seconds: number; clip_name?: string; source: string; ego_action?: string;
   tags?: { scene_type: string; light: string; weather: string };
   start_url?: string; side_by_side_url?: string; label: string; variants: Record<string, Variant>; halted?: string | null;
-  lat: number | null; lng: number | null; location_source: string | null; cf_stack_url?: string; cf_event?: string | null;
+  lat: number | null; lng: number | null; location_source: string | null; camera?: string;
+  map_context?: { error?: string; nearest_road?: string | null; on_footway?: boolean; crossing_within_m?: number | null } | null; cf_stack_url?: string; cf_event?: string | null;
 };
 
 async function json<T>(r: Response): Promise<T> {
@@ -24,7 +25,7 @@ export const getCase = (id: string) => fetch(`${apiUrl}/cases/${id}`).then(r => 
 
 export async function createCase(opts: {
   uri: string; type: string; t0: number; seconds: number; source: string;
-  camera: 'car' | 'bicycle'; lat?: number; lng?: number; locationSource?: string;
+  camera: 'car' | 'bicycle' | 'robot'; lat?: number; lng?: number; locationSource?: string;
   onProgress?: (fraction: number) => void;
 }): Promise<string> {
   // SDK 58's fetch no longer streams {uri, name, type} FormData parts ("Unsupported FormDataPart").

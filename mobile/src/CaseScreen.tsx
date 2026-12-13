@@ -13,18 +13,26 @@ const STAGES: Record<string, string> = {
 };
 
 // Same wording as the backend's default actions: explicit timing makes the replays actually differ.
-const PRESETS = [
+const CAR_PRESETS = [
   { title: 'Brake at 1 s', action: 'begins braking firmly at 1 second and stops by 3 seconds' },
   { title: 'Brake at 2 s', action: 'begins braking firmly at 2 seconds and stops by 4 seconds' },
   { title: 'Change lane left', action: 'steers smoothly into the left lane starting at 1 second and keeps going' },
 ];
-const titleOf = (action: string) => PRESETS.find(p => p.action === action)?.title ?? action;
+const ROBOT_PRESETS = [
+  { title: 'Stop at 1 s', action: 'stops at 1 second and stays stopped until the end' },
+  { title: 'Crawl from 1 s', action: 'slows to a crawl at 1 second and keeps creeping forward' },
+  { title: 'Veer right', action: 'veers to the right edge of the sidewalk starting at 1 second and keeps going' },
+];
+const ALL_PRESETS = [...CAR_PRESETS, ...ROBOT_PRESETS];
+const titleOf = (action: string) => ALL_PRESETS.find(p => p.action === action)?.title ?? action;
 
 const OUTCOME_COLOR: Record<string, string> = { clear: '#30d158', close: '#ffd60a', contact: '#ff453a' };
 const SOURCE_TEXT: Record<string, string> = {
   'video file': 'from the location saved in the video',
   'photos library': "from the video's location in Photos",
   'phone location at upload': 'where the phone was at upload (not read from the video)',
+  'dataset GPS': "from the dataset's GPS",
+  'Mapillary photo GPS': "from the photo's GPS",
 };
 const TERMINAL = ['done', 'failed'];
 
@@ -105,6 +113,7 @@ export default function CaseScreen({ id, back }: { id: string; back: () => void 
   const single = playing ? c.variants[playing] : null;
   const stackUrl = doneIfs.length === 1 ? doneIfs[0][1].video_url : c.cf_stack_url;
 
+  const PRESETS = c.camera === 'robot' ? ROBOT_PRESETS : CAR_PRESETS;
   const run = async () => {
     const actions = PRESETS.filter((_, i) => chosen[i]).map(p => p.action);
     if (!actions.length) return;
@@ -139,6 +148,12 @@ export default function CaseScreen({ id, back }: { id: string; back: () => void 
           {c.lat != null && c.lng != null ? (
             <>
               <Text style={st.sub2}>{SOURCE_TEXT[c.location_source ?? ''] ?? c.location_source} · {c.lat.toFixed(5)}, {c.lng.toFixed(5)}</Text>
+              {c.map_context && !c.map_context.error ? (
+                <Text style={st.sub2}>
+                  OpenStreetMap: {c.map_context.on_footway ? 'on a footway' : c.map_context.nearest_road ? `${c.map_context.nearest_road} road` : 'no road within 30 m'}
+                  {c.map_context.crossing_within_m != null ? ` · crossing ${Math.round(c.map_context.crossing_within_m)} m away` : ''}
+                </Text>
+              ) : null}
               <MapView
                 style={st.map}
                 initialRegion={{ latitude: c.lat, longitude: c.lng, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
@@ -151,7 +166,7 @@ export default function CaseScreen({ id, back }: { id: string; back: () => void 
 
         <View style={st.section}>
           <Text style={st.h2}>What if?</Text>
-          <Text style={st.sub2}>Same start frame and seed; only what your car does changes. Illustration - not a prediction of what would have happened.</Text>
+          <Text style={st.sub2}>Same start frame and seed; only what your {c.camera === 'robot' ? 'robot' : 'car'} does changes. Illustration - not a prediction of what would have happened.</Text>
 
           {showForm ? (
             <>

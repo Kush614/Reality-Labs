@@ -12,7 +12,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import clips, judge, scoring, store
+from . import mapctx, clips, judge, scoring, store
 from . import reactor_client as rc
 
 LABEL = "Generated illustration - not evidence, not a safety assessment."
@@ -51,12 +51,14 @@ LIMIT = _Limiter()
 CAMERAS = {
     "car": ("Forward-facing dashcam view from inside a car", "camera car", "car"),
     "bicycle": ("Forward-facing camera mounted on a bicycle ridden in traffic", "camera bicycle", "bicycle"),
+    "robot": ("Low forward-facing camera on a small sidewalk delivery robot, about half a metre above the ground, "
+              "moving at walking pace", "robot", "robot"),
 }
 
 
 def _clause(text):
     text = (text or "").strip().rstrip(".")
-    for prefix in ("the camera car ", "the camera bicycle ", "the camera vehicle "):
+    for prefix in ("the camera car ", "the camera bicycle ", "the camera vehicle ", "the robot "):
         if text.lower().startswith(prefix):
             text = text[len(prefix):]
     return text[:1].lower() + text[1:] if text else text
@@ -71,7 +73,7 @@ def build_prompt(scene, ego_action, extra=None, camera="car"):
     ]
     if extra:
         lines.append(extra.strip().rstrip(".") + ".")
-    lines.append(f"Other road users behave naturally. The camera moves only with the {vehicle}.")
+    lines.append(f"Other {'people and ' if camera == 'robot' else ''}road users behave naturally. The camera moves only with the {vehicle}.")
     return "\n".join(lines)
 
 
@@ -229,10 +231,11 @@ def run_forecast(cid):
     try:
         store.update(cid, lambda r: r.update(status="running", stage="describing"))
         rc._headers()  # no Reactor key: fail before spending any judge calls
+        mapctx.tag_case(cid)
         rec = store.get(cid)
-        scene = judge.describe_scene(store.absp(rec["start"]))
+        scene = judge.describe_scene(store.absp(rec["start"]), rec.get("camera", "car"))
         real_frames = _frames(cid, rec["real"], "frames_real")
-        ego = judge.ego_action(real_frames)
+        ego = judge.ego_action(real_frames, rec.get("camera", "car"))
         # Forecast prompt: visible scene + the camera car's own action only. Never other road users' future.
         prompt = build_prompt(scene["scene"], ego, camera=rec.get("camera", "car"))
 
@@ -253,7 +256,7 @@ def run_forecast(cid):
 
         pred = res["files"]["output.mp4"]
         pred_frames = _frames(cid, pred, "frames_pred")
-        result = scoring.score_forecast(pred_frames, real_frames)
+        result = scoring.score_forecast(pred_frames, real_frames, rec.get("camera", "car"))
         sbs = clips.stack([store.absp(pred), store.absp(rec["real"])], store.case_dir(cid) / "side_by_side.mp4")
 
         def done(r):
@@ -272,12 +275,21 @@ DEFAULT_ACTIONS = [
     "begins braking firmly at 2 seconds and stops by 4 seconds",
     "steers smoothly into the left lane starting at 1 second and keeps going",
 ]
+ROBOT_ACTIONS = [
+    "stops at 1 second and stays stopped until the end",
+    "slows to a crawl at 1 second and keeps creeping forward",
+    "veers to the right edge of the sidewalk starting at 1 second and keeps going",
+]
+
+
+def default_actions(camera):
+    return ROBOT_ACTIONS if camera == "robot" else DEFAULT_ACTIONS
 
 
 def start_counterfactuals(cid, actions, event=None):
     """Same start frame and seed; only the camera vehicle's action changes. With `event`, every variant
     also contains that event (e.g. a car cutting across), so the triple shows how each action plays out."""
-    actions = [a.strip() for a in (actions or DEFAULT_ACTIONS) if a and a.strip()][:3]
+    actions = [a.strip() for a in (actions or default_actions(store.get(cid).get("camera", "car"))) if a and a.strip()][:3]
     event = (event or "").strip() or None
     if not actions:
         raise ValueError("give 1 to 3 ego actions")
@@ -344,7 +356,7 @@ def run_counterfactual(cid, key):
             cap = caption if isinstance(caption, str) else json.dumps(caption, ensure_ascii=False)
             _set_variant(cid, key, status="editing caption")
             try:
-                prompt = validate_caption(cap, judge.edit_caption(cap, action, seconds), seconds)
+                prompt = validate_caption(cap, judge.edit_caption(cap, action, seconds, rec.get("camera", "car")), seconds)
             except Exception as e:  # fall back to a plain prompt with the same seed
                 note = f"raw caption edit failed ({e}); used rewrite mode with the same seed"
         elif not event:
@@ -354,7 +366,7 @@ def run_counterfactual(cid, key):
         _set_variant(cid, key, status="generating", prompt=prompt, prompt_mode=mode, seed=seed, note=note)
         res = _generate(cid, key, prompt, seed, mode, seconds)
         _set_variant(cid, key, status="labelling", **res)
-        lab = judge.outcome(_frames(cid, res["files"]["output.mp4"], f"frames_{key}"), f"the camera vehicle {_clause(action)}" + (f". Also: {event}" if event else ""))
+        lab = judge.outcome(_frames(cid, res["files"]["output.mp4"], f"frames_{key}"), f"the camera vehicle {_clause(action)}" + (f". Also: {event}" if event else ""), rec.get("camera", "car"))
         _set_variant(cid, key, status="done", outcome=lab["outcome"], outcome_note=lab["note"])
     except Exception as e:
         _fail(cid, key, e)
@@ -366,12 +378,12 @@ def run_counterfactual(cid, key):
 def start_scenarios(cid, events=None):
     rec = store.get(cid)
     if not rec.get("scene"):
-        scene = judge.describe_scene(store.absp(rec["start"]))
+        scene = judge.describe_scene(store.absp(rec["start"]), rec.get("camera", "car"))
         store.update(cid, lambda r: r.update(scene=scene, tags={k: scene[k] for k in ("scene_type", "light", "weather")}))
         rec = store.get(cid)
     events = [e.strip() for e in (events or []) if e and e.strip()][:3]
     if not events:
-        events = judge.propose_scenarios(store.absp(rec["start"]))
+        events = judge.propose_scenarios(store.absp(rec["start"]), camera=rec.get("camera", "car"))
     keys = [f"sc{i}" for i in range(1, len(events) + 1)]
 
     def setup(r):
@@ -391,12 +403,12 @@ def run_scenario(cid, key):
     try:
         rec = store.get(cid)
         v = rec["variants"][key]
-        ego = rec.get("ego_action") or "travels forward at a steady city speed"
+        ego = rec.get("ego_action") or ("rolls forward along the sidewalk at walking pace" if rec.get("camera") == "robot" else "travels forward at a steady city speed")
         prompt = build_prompt(rec["scene"]["scene"], ego, extra=v["event"], camera=rec.get("camera", "car"))
         _set_variant(cid, key, status="generating", prompt=prompt, prompt_mode="rewrite", seed=DEFAULT_SEED)
         res = _generate(cid, key, prompt, DEFAULT_SEED, "rewrite", rec["seconds"])
         _set_variant(cid, key, status="labelling", **res)
-        lab = judge.outcome(_frames(cid, res["files"]["output.mp4"], f"frames_{key}"), v["event"])
+        lab = judge.outcome(_frames(cid, res["files"]["output.mp4"], f"frames_{key}"), v["event"], rec.get("camera", "car"))
         _set_variant(cid, key, status="done", outcome=lab["outcome"], outcome_note=lab["note"])
     except Exception as e:
         _fail(cid, key, e)
@@ -461,12 +473,29 @@ def stats():
         for c in scored:
             groups.setdefault((c.get("tags") or {}).get(dim) or "unknown", []).append(c)
         out[dim] = {k: agg(v) for k, v in sorted(groups.items())}
+    # Robot cases are scored on robot questions: compare within a camera, not across.
+    extra = {"camera": lambda c: c.get("camera", "car"), "map_road": _map_road}
+    for dim, fn in extra.items():
+        groups = {}
+        for c in scored:
+            groups.setdefault(fn(c), []).append(c)
+        out[dim] = {k: agg(v) for k, v in sorted(groups.items())}
     return out
+
+
+def _map_road(c):
+    m = c.get("map_context") or {}
+    if not m or m.get("error"):
+        return "no map data" if c.get("lat") is not None else "no pin"
+    if m.get("on_footway"):
+        return "footway"
+    return m.get("nearest_road") or "no road within 30 m"
 
 
 def pins():
     return [{"case_id": c["id"], "lat": c["lat"], "lng": c["lng"], "score": c.get("score"),
-             "location_source": c.get("location_source"),
+             "location_source": c.get("location_source"), "camera": c.get("camera", "car"),
+             "map_road": _map_road(c),
              "scene_type": (c.get("tags") or {}).get("scene_type")}
             for c in store.all_cases() if c.get("lat") is not None and c.get("lng") is not None]
 

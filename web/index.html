@@ -80,7 +80,7 @@
       <label>Forecast length</label>
       <select id="seconds"><option value="5">5 seconds</option><option value="10">10 seconds</option></select>
       <label>Camera mounted on</label>
-      <select id="camera"><option value="car">Car (dashcam)</option><option value="bicycle">Bicycle</option></select>
+      <select id="camera"><option value="car">Car (dashcam)</option><option value="bicycle">Bicycle</option><option value="robot">Sidewalk delivery robot</option></select>
       <label>Clip source (required: where it came from, licence)</label>
       <input type="text" id="source" placeholder="e.g. own dashcam, 2026-12-10">
       <label>Crop before scaling, optional (ffmpeg w:h:x:y, removes burned-in text)</label>
@@ -130,7 +130,7 @@
 
     <!-- 3. Counterfactuals -->
     <div class="panel">
-      <b>Counterfactual replay</b> <span class="muted">Same start frame, same seed, only the camera car's action changes.</span>
+      <b>Counterfactual replay</b> <span class="muted">Same start frame, same seed, only the camera vehicle's (car or robot) action changes.</span>
       <div class="row" style="margin-top:8px">
         <div class="col"><input type="text" class="cfIn" value="begins braking firmly at 1 second and stops by 3 seconds"></div>
         <div class="col"><input type="text" class="cfIn" value="begins braking firmly at 2 seconds and stops by 4 seconds"></div>
@@ -268,11 +268,23 @@ async function refresh() {
     Object.values(c.variants).some(v => !['done', 'failed'].includes(v.status));
   if (busy) timer = setTimeout(refresh, 5000);
 }
+const CAR_ACTIONS = ['begins braking firmly at 1 second and stops by 3 seconds', 'begins braking firmly at 2 seconds and stops by 4 seconds',
+  'steers smoothly into the left lane starting at 1 second and keeps going'];
+const ROBOT_ACTIONS = ['stops at 1 second and stays stopped until the end', 'slows to a crawl at 1 second and keeps creeping forward',
+  'veers to the right edge of the sidewalk starting at 1 second and keeps going'];
 function setVideo(el, url) { if (url && shown[el.id] !== url) { el.src = url; shown[el.id] = url; } el.style.display = url ? '' : 'none'; }
 function render(c) {
   $('#caseEmpty').style.display = 'none'; $('#caseBody').style.display = '';
   const tags = c.tags ? `${c.tags.scene_type} · ${c.tags.light} · ${c.tags.weather}` : '';
-  $('#caseMeta').textContent = `${c.id} · ${c.clip_name || ''} @ ${c.t0}s for ${c.seconds}s · ${tags} · source: ${c.source}`;
+  const m = c.map_context || {};
+  const mapTxt = c.lat == null ? 'no pin' : `pin ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} (${c.location_source || '?'})` + (m.error ? ' · map lookup failed'
+    : ` · OSM: ${m.on_footway ? 'on a footway' : (m.nearest_road || 'no road within 30 m')}${m.crossing_within_m != null ? `, crossing ${m.crossing_within_m} m` : ''}`);
+  $('#caseMeta').textContent = `${c.id} · ${c.camera || 'car'} · ${c.clip_name || ''} @ ${c.t0}s for ${c.seconds}s · ${tags} · ${mapTxt} · source: ${c.source}`;
+  if (shown.cfFor !== c.id) {  // what-if defaults depend on the camera
+    const acts = c.camera === 'robot' ? ROBOT_ACTIONS : CAR_ACTIONS;
+    document.querySelectorAll('.cfIn').forEach((el, i) => { el.value = acts[i] || ''; });
+    shown.cfFor = c.id;
+  }
   const f = c.variants.forecast || {};
   $('#caseStatus').innerHTML = c.status === 'failed' ? `<span class="err">Failed: ${esc(c.error)}</span>`
     : c.status === 'done' ? '<span class="ok">Done</span>'
@@ -327,7 +339,8 @@ async function loadStats() {
     <td style="width:45%"><div style="height:8px;border-radius:4px;background:${color(g.mean_score)};width:${g.mean_score || 0}%"></div></td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">No scored cases.</td></tr>'}</tbody></table>`;
   $('#statsBody').innerHTML = `<div class="score">${s.overall.mean_score ?? '-'}</div><div class="muted">mean over ${s.overall.count} scored cases</div>`
-    + block('By scene type', s.scene_type) + block('By light', s.light) + block('By weather', s.weather);
+    + block('By camera (robot cases use robot questions: compare within a camera)', s.camera) + block('By scene type', s.scene_type)
+    + block('By light', s.light) + block('By weather', s.weather) + block('By road type from OpenStreetMap', s.map_road);
 }
 function color(score) {
   if (score == null) return '#555';
@@ -348,7 +361,7 @@ async function loadMap() {
     el.style.cssText = `width:16px;height:16px;border-radius:50%;border:2px solid #fff;cursor:pointer;background:${color(p.score)}`;
     el.onclick = () => openCase(p.case_id);
     pinMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat])
-      .setPopup(new maplibregl.Popup({ offset: 10 }).setText(`${p.scene_type || ''}: ${p.score ?? '-'}`)).addTo(bigMap));
+      .setPopup(new maplibregl.Popup({ offset: 10 }).setText(`${p.camera}: ${p.scene_type || ''}, ${p.map_road}: ${p.score ?? '-'}`)).addTo(bigMap));
     b.extend([p.lng, p.lat]);
   });
   if (pins.length) bigMap.fitBounds(b, { padding: 60, maxZoom: 14 });

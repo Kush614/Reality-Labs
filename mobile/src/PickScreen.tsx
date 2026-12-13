@@ -8,6 +8,10 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { createCase } from './api';
 
 type Clip = { uri: string; name: string; type: string; durationS: number | null; assetId: string | null };
+type Camera = 'car' | 'bicycle' | 'robot';
+const CAMERAS: { key: Camera; label: string }[] = [
+  { key: 'car', label: 'Car' }, { key: 'bicycle', label: 'Bike' }, { key: 'robot', label: 'Robot' },
+];
 type Place = { lat: number; lng: number; source: string } | null;
 
 // Where the clip was FILMED, not where the phone is now. 1) The video's location in Photos.
@@ -40,6 +44,7 @@ async function filmedAt(clip: Clip): Promise<Place> {
 export default function PickScreen({ openCase }: { openCase: (id: string) => void }) {
   const [clip, setClip] = useState<Clip | null>(null);
   const [seconds, setSeconds] = useState<5 | 10>(5);
+  const [camera, setCamera] = useState<Camera>('car');
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const player = useVideoPlayer(clip?.uri ?? null, p => { p.muted = true; });
@@ -72,7 +77,7 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
       const place = await filmedAt(clip);
       setProgress('Uploading 0%');
       const id = await createCase({
-        uri: clip.uri, type: clip.type, t0, seconds, camera: 'car',
+        uri: clip.uri, type: clip.type, t0, seconds, camera,
         source: `own footage from phone library: ${clip.name}`,
         lat: place?.lat, lng: place?.lng, locationSource: place?.source,
         onProgress: f => setProgress(`Uploading ${Math.round(f * 100)}%`),
@@ -90,7 +95,7 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
     return (
       <View style={st.empty}>
         <Text style={st.title}>Reality Check</Text>
-        <Text style={st.sub}>Pick a dashcam clip, choose a moment, and see whether the world model predicts what really happened next.</Text>
+        <Text style={st.sub}>Pick a clip from a car dashcam, a bike or a sidewalk delivery robot, choose a moment, and see whether the world model predicts what really happened next.</Text>
         <Pressable style={st.primary} onPress={pick}><Text style={st.primaryText}>Choose dashcam video</Text></Pressable>
         <Text style={st.fine}>Use your own footage. Generated clips are illustrations - not evidence, not a safety assessment.</Text>
       </View>
@@ -106,6 +111,13 @@ export default function PickScreen({ openCase }: { openCase: (id: string) => voi
           {([5, 10] as const).map(n => (
             <Pressable key={n} onPress={() => setSeconds(n)} style={[st.segItem, seconds === n && st.segOn]}>
               <Text style={[st.segText, seconds === n && st.segTextOn]}>{n} s</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={st.segment}>
+          {CAMERAS.map(cam => (
+            <Pressable key={cam.key} onPress={() => setCamera(cam.key)} style={[st.segItem, camera === cam.key && st.segOn]}>
+              <Text style={[st.segText, camera === cam.key && st.segTextOn]}>{cam.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -130,7 +142,7 @@ const st = StyleSheet.create({
   secondary: { paddingVertical: 10, paddingHorizontal: 14 },
   secondaryText: { color: '#fff', fontSize: 15 },
   segment: { flexDirection: 'row', backgroundColor: 'rgba(118,118,128,0.35)', borderRadius: 9, padding: 2 },
-  segItem: { paddingVertical: 7, paddingHorizontal: 18, borderRadius: 7 },
+  segItem: { paddingVertical: 7, paddingHorizontal: 14, borderRadius: 7 },
   segOn: { backgroundColor: '#fff' },
   segText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   segTextOn: { color: '#000' },
