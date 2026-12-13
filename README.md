@@ -11,6 +11,8 @@ Tests a video world model (Reactor's **FastPAN2**) against real dashcam footage.
 
 ## Setup
 
+Quick path: `scripts/setup.sh` installs everything (Python env, Expo packages, checks), and `scripts/dev.sh` starts the backend and the Expo dev server. Details below.
+
 Needs Python 3.10+ ([uv](https://docs.astral.sh/uv/)), plus `ffmpeg` and `ffprobe` on `PATH`.
 
 ```bash
