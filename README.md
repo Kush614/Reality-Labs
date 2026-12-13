@@ -15,10 +15,10 @@ Needs Python 3.10+ ([uv](https://docs.astral.sh/uv/)), plus `ffmpeg` and `ffprob
 
 ```bash
 uv venv --python 3.12 && uv pip install -r pyproject.toml
-cp .env.example .env    # add REACTOR_API_KEY (rk_...) and ANTHROPIC_API_KEY
+cp .env.example .env    # add REACTOR_API_KEY (rk_...) and OPENAI_API_KEY
 ```
 
-The judge uses Claude (`JUDGE_MODEL`, default `claude-opus-5-5`). `ANTHROPIC_API_KEY` in `.env` works, and so does a profile from `ant auth login`.
+The judge is a vision LLM. With `JUDGE_PROVIDER=openai` it uses OpenAI's Responses API with strict JSON schemas (default `gpt-5.5`). With `JUDGE_PROVIDER=anthropic` it uses Claude (default `claude-opus-5-5`, via `ANTHROPIC_API_KEY` or `ant auth login`). `JUDGE_MODEL` overrides the model for either.
 
 ## Run
 

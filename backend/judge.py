@@ -1,7 +1,8 @@
-"""Vision-LLM judge (Claude). Every call returns schema-validated JSON.
+"""Vision-LLM judge. Every call returns schema-validated JSON.
 
-Credentials: ANTHROPIC_API_KEY, or a profile from `ant auth login`.
-Model: JUDGE_MODEL (default claude-opus-5-5).
+JUDGE_PROVIDER=openai (default when OPENAI_API_KEY is set): OpenAI Responses API, default model gpt-5.5.
+JUDGE_PROVIDER=anthropic: Claude, default model claude-opus-5-5 (ANTHROPIC_API_KEY or `ant auth login`).
+JUDGE_MODEL overrides the model for either provider.
 """
 import base64
 import json
@@ -10,6 +11,7 @@ import os
 from pathlib import Path
 
 import anthropic
+import openai
 
 # Models that accept the server-side refusal fallback (`fallbacks: "default"`).
 _FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-fable-5-2"}
@@ -28,8 +30,58 @@ class JudgeError(RuntimeError):
     pass
 
 
+_DEFAULT_MODEL = {"openai": "gpt-5.5", "anthropic": "claude-opus-5-5"}
+_oa = None
+
+
+def provider():
+    p = os.environ.get("JUDGE_PROVIDER", "").strip().lower()
+    if p in _DEFAULT_MODEL:
+        return p
+    return "openai" if os.environ.get("OPENAI_API_KEY") else "anthropic"
+
+
 def model():
-    return os.environ.get("JUDGE_MODEL", "").strip() or "claude-opus-5-5"
+    return os.environ.get("JUDGE_MODEL", "").strip() or _DEFAULT_MODEL[provider()]
+
+
+def _ask_openai(groups, question, schema, effort):
+    global _oa
+    if not os.environ.get("OPENAI_API_KEY"):
+        raise JudgeError("judge has no credentials: set OPENAI_API_KEY in .env")
+    if _oa is None:
+        _oa = openai.OpenAI()
+    content = []
+    for label, paths in groups:
+        content.append({"type": "input_text", "text": label})
+        for p in paths:
+            mime = mimetypes.guess_type(str(p))[0] or "image/jpeg"
+            b64 = base64.standard_b64encode(Path(p).read_bytes()).decode()
+            content.append({"type": "input_image", "image_url": f"data:{mime};base64,{b64}", "detail": "high"})
+    content.append({"type": "input_text", "text": question})
+    try:
+        resp = _oa.responses.create(
+            model=model(),
+            instructions=SYSTEM,
+            input=[{"role": "user", "content": content}],
+            text={"format": {"type": "json_schema", "name": "answer", "schema": schema, "strict": True}},
+            reasoning={"effort": effort},
+        )
+    except openai.AuthenticationError as e:
+        raise JudgeError("judge OpenAI key was rejected") from e
+    except openai.RateLimitError as e:
+        raise JudgeError(f"judge rate limited or out of quota: {e}") from e
+    except openai.APIStatusError as e:
+        raise JudgeError(f"judge API error {e.status_code}: {e.message}") from e
+    except openai.APIConnectionError as e:
+        raise JudgeError(f"judge connection error: {e}") from e
+    if resp.status != "completed":
+        raise JudgeError(f"judge response {resp.status}: {resp.incomplete_details}")
+    for item in resp.output:
+        for c in getattr(item, "content", None) or []:
+            if getattr(c, "type", "") == "refusal":
+                raise JudgeError("judge declined this request")
+    return json.loads(resp.output_text)
 
 
 def _c():
@@ -47,6 +99,8 @@ def _img(path):
 
 def _ask(groups, question, schema, effort="medium"):
     """groups: list of (label, [image paths]). Returns parsed JSON matching schema."""
+    if provider() == "openai":
+        return _ask_openai(groups, question, schema, effort)
     content = []
     for label, paths in groups:
         content.append({"type": "text", "text": label})
