@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Earnings, getEarnings } from './api';
+import { useOrientation } from './orientation';
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 const CAM: Record<string, string> = { robot: '\u{1F916} Sidewalk', car: '\u{1F697} Car', bicycle: '\u{1F6B2} Bike' };
@@ -12,6 +13,7 @@ export default function EarningsScreen({ back, openCase, record }: {
   const [data, setData] = useState<Earnings | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useOrientation('portrait');
 
   const load = useCallback(async () => {
     setBusy(true);

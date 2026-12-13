@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Animated, Linking, Pressable, ScrollView, Sty
 import MapView, { Marker } from 'react-native-maps';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Case, EarnItem, Earnings, getCase, getEarnings, inSF, liveMapUrl, media, startWhatIfs, Variant } from './api';
+import { useOrientation } from './orientation';
 
 const STAGES: Record<string, string> = {
   queued: 'Waiting in the queue',
@@ -82,6 +83,7 @@ function Reward({ id, openDashboard }: { id: string; openDashboard: () => void }
 
 export default function CaseScreen({ id, back }: { id: string; back: () => void }) {
   const [c, setC] = useState<Case | null>(null);
+  useOrientation('landscape'); // predicted and real clips side by side
   const [netErr, setNetErr] = useState<string | null>(null);
   const [poll, setPoll] = useState(0);              // bump to restart polling after starting what-ifs
   const [chosen, setChosen] = useState<boolean[]>([true, true, true]);

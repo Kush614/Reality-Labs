@@ -1,6 +1,6 @@
 // Home dashboard: dollars earned (pilot estimates), today's progress, clip stats, recent checks, and the main actions.
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Bounty, Earnings, getBounties, getEarnings, liveMapUrl } from './api';
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
@@ -15,6 +15,8 @@ export default function Dashboard({ record, upload, openEarnings, openCase, open
   const [data, setData] = useState<Earnings | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [bounties, setBounties] = useState<Bounty[]>([]);
+  const { width, height } = useWindowDimensions();
+  const wide = width > height;
 
   useEffect(() => {
     let live = true;
@@ -37,23 +39,23 @@ export default function Dashboard({ record, upload, openEarnings, openCase, open
         <Pressable style={st.helpBtn} onPress={openHelp}><Text style={st.helpText}>? Help</Text></Pressable>
       </View>
 
-      <View style={st.grid}>
-        <Pressable style={[st.card, st.earnCard]} onPress={openEarnings}>
+      <View style={[st.grid, !wide && { flexDirection: 'column' }]}>
+        <Pressable style={[st.card, st.earnCard, !wide && st.noFlex]} onPress={openEarnings}>
           <Text style={st.cardLabel}>Total earned</Text>
           <Text style={st.earn}>{data ? money(data.total_cents) : '—'}</Text>
           <Text style={st.earnSub}>{s ? `+${money(s.today_cents)} today` : ' '}</Text>
           <Text style={st.pilot}>Pilot estimate {'·'} payouts not live yet {'›'}</Text>
         </Pressable>
 
-        <View style={st.statCol}>
-          <View style={st.statRow}>
-            <View style={st.card}><Text style={st.stat}>{data?.clips ?? '—'}</Text><Text style={st.cardLabel}>clips</Text></View>
-            <View style={st.card}><Text style={st.stat}>{s?.accepted ?? '—'}</Text><Text style={st.cardLabel}>accepted</Text></View>
-            <View style={st.card}>
+        <View style={[st.statCol, !wide && st.noFlex]}>
+          <View style={[st.statRow, !wide && { flexWrap: 'wrap' }]}>
+            <View style={[st.card, !wide && st.half]}><Text style={st.stat}>{data?.clips ?? '—'}</Text><Text style={st.cardLabel}>clips</Text></View>
+            <View style={[st.card, !wide && st.half]}><Text style={st.stat}>{s?.accepted ?? '—'}</Text><Text style={st.cardLabel}>accepted</Text></View>
+            <View style={[st.card, !wide && st.half]}>
               <Text style={[st.stat, { color: scoreColor(s?.avg_score ?? null) }]}>{s?.avg_score ?? '—'}</Text>
               <Text style={st.cardLabel}>avg score</Text>
             </View>
-            <View style={st.card}><Text style={[st.stat, { color: '#ff9f0a' }]}>{s?.hard_cases ?? '—'}</Text><Text style={st.cardLabel}>model missed</Text></View>
+            <View style={[st.card, !wide && st.half]}><Text style={[st.stat, { color: '#ff9f0a' }]}>{s?.hard_cases ?? '—'}</Text><Text style={st.cardLabel}>model missed</Text></View>
           </View>
           <View style={st.card}>
             <View style={st.rowBetween}>
@@ -66,16 +68,16 @@ export default function Dashboard({ record, upload, openEarnings, openCase, open
         </View>
       </View>
 
-      <View style={st.actions}>
-        <Pressable style={[st.action, st.rec]} onPress={() => record()}>
+      <View style={[st.actions, !wide && { flexDirection: 'column' }]}>
+        <Pressable style={[st.action, st.rec, !wide && st.noFlex]} onPress={() => record()}>
           <Text style={st.actionIcon}>{'⏺'}</Text>
           <View><Text style={st.actionText}>Record now</Text><Text style={st.actionSub}>live directions on screen</Text></View>
         </Pressable>
-        <Pressable style={st.action} onPress={upload}>
+        <Pressable style={[st.action, !wide && st.noFlex]} onPress={upload}>
           <Text style={st.actionIcon}>{'\u{1F39E}'}</Text>
           <View><Text style={st.actionText}>Upload a video</Text><Text style={st.actionSub}>from your library</Text></View>
         </Pressable>
-        <Pressable style={st.action} onPress={() => Linking.openURL(liveMapUrl)}>
+        <Pressable style={[st.action, !wide && st.noFlex]} onPress={() => Linking.openURL(liveMapUrl)}>
           <Text style={st.actionIcon}>{'\u{1F5FA}'}</Text>
           <View><Text style={st.actionText}>SF live map</Text><Text style={st.actionSub}>see every pin</Text></View>
         </Pressable>
@@ -85,7 +87,7 @@ export default function Dashboard({ record, upload, openEarnings, openCase, open
         <>
           <View style={st.rowBetween}>
             <Text style={st.h2}>{'\u{1F3AF}'} Bounties</Text>
-            <Text style={st.bountyHint}>What the model needs most {'\u00b7'} extra reward when the judge confirms the scene</Text>
+            {wide ? <Text style={st.bountyHint}>What the model needs most {'\u00b7'} extra reward when the judge confirms the scene</Text> : null}
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
             {bounties.map(b => (
@@ -147,6 +149,8 @@ const st = StyleSheet.create({
   pilot: { color: '#8fb8a0', fontSize: 12, marginTop: 8 },
   statCol: { flex: 1.4, gap: 12 },
   statRow: { flexDirection: 'row', gap: 12 },
+  half: { flexBasis: '46%', flexGrow: 1 },
+  noFlex: { flex: 0 },
   stat: { color: '#fff', fontSize: 26, fontWeight: '800', fontVariant: ['tabular-nums'] },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   track: { height: 8, backgroundColor: '#2c2c2e', borderRadius: 4, overflow: 'hidden', marginTop: 8 },

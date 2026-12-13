@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import * as ScreenOrientation from 'expo-screen-orientation';
 import PickScreen from './src/PickScreen';
 import CaseScreen from './src/CaseScreen';
 import RecordScreen, { Recorded } from './src/RecordScreen';
@@ -18,10 +17,6 @@ export default function App() {
   const [help, setHelp] = useState(false);
   const [bounty, setBounty] = useState<Bounty | null>(null);
   const openRecord = useCallback((b?: Bounty) => { setBounty(b ?? null); setScreen('record'); }, []);
-
-  useEffect(() => {
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
-  }, []);
 
   const openCase = useCallback((id: string) => { setCaseId(id); setScreen('case'); }, []);
   const clearRecorded = useCallback(() => setRecorded(null), []);
@@ -42,7 +37,7 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }} edges={['left', 'right']}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }} edges={['top', 'bottom', 'left', 'right']}>
         <StatusBar style="light" />
         {body}
         <HelpChat visible={help} close={() => setHelp(false)} />

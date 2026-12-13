@@ -6,6 +6,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import { Accelerometer } from 'expo-sensors';
 import type { Bounty } from './api';
+import { useOrientation } from './orientation';
 
 export type Camera = 'car' | 'bicycle' | 'robot';
 export type Recorded = {
@@ -57,6 +58,7 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
   const [step, setStep] = useState<'brief' | 'camera'>('brief');
   const [mode, setMode] = useState<Camera>(bounty?.camera ?? 'robot');
   const onBounty = !!bounty && bounty.camera === mode;
+  useOrientation(step === 'camera' ? 'landscape' : 'portrait'); // 16:9 footage needs the phone sideways
   const [camPerm, requestCamPerm] = useCameraPermissions();
   const [ready, setReady] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -203,6 +205,7 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
             <View key={i} style={st.tip}><Text style={st.tipNum}>{i + 1}</Text><Text style={st.tipText}>{line}</Text></View>
           ))}
           <Text style={st.note}>Live tips appear on screen while you record. Recording stops by itself at {MAX_S} seconds.</Text>
+          <Text style={st.note}>{'\u{1F4F1}\u21BB'} The camera opens sideways (landscape) {'\u2014'} the world model works on widescreen video, so turn your phone when you tap below.</Text>
           <Pressable style={st.primary} onPress={start}><Text style={st.primaryText}>Open camera</Text></Pressable>
         </ScrollView>
       </View>

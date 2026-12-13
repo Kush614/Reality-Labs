@@ -9,6 +9,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { Bounty, contributorId, createCase } from './api';
 import type { Recorded } from './RecordScreen';
 import Dashboard from './Dashboard';
+import { useOrientation } from './orientation';
 
 type Place = { lat: number; lng: number; source: string } | null;
 type Clip = { uri: string; name: string; type: string; durationS: number | null; assetId: string | null; place?: Place; recorded?: boolean };
@@ -64,6 +65,7 @@ export default function PickScreen({ openCase, recorded, clearRecorded, openReco
   const [progress, setProgress] = useState<string | null>(null);
   const [askConsent, setAskConsent] = useState(false);
   const player = useVideoPlayer(clip?.uri ?? null, p => { p.muted = true; });
+  useOrientation(clip ? 'landscape' : 'portrait'); // dashboard upright; scrubbing a 16:9 clip sideways
 
   // A clip just recorded in the app was handed over at mount (see useState below); clear it from the parent once taken.
   useEffect(() => {
@@ -117,7 +119,7 @@ export default function PickScreen({ openCase, recorded, clearRecorded, openReco
 
 
   const consent = (
-    <Modal visible={askConsent} transparent animationType="fade" supportedOrientations={['landscape']}>
+    <Modal visible={askConsent} transparent animationType="fade" supportedOrientations={['landscape', 'portrait']}>
       <View style={st.modalBg}>
         <View style={st.modal}>
           <Text style={st.modalTitle}>Before you upload</Text>
