@@ -100,6 +100,7 @@ def get_case(cid: str):
 
 class Actions(BaseModel):
     actions: List[str] = []
+    event: Optional[str] = None
 
 
 class Events(BaseModel):
@@ -110,7 +111,7 @@ class Events(BaseModel):
 def counterfactuals(cid: str, body: Actions):
     _get(cid)
     try:
-        return {"variant_ids": pipeline.start_counterfactuals(cid, body.actions)}
+        return {"variant_ids": pipeline.start_counterfactuals(cid, body.actions, body.event)}
     except ValueError as e:
         raise HTTPException(409, str(e))
 

@@ -253,8 +253,11 @@ DEFAULT_ACTIONS = [
 ]
 
 
-def start_counterfactuals(cid, actions):
+def start_counterfactuals(cid, actions, event=None):
+    """Same start frame and seed; only the camera vehicle's action changes. With `event`, every variant
+    also contains that event (e.g. a car cutting across), so the triple shows how each action plays out."""
     actions = [a.strip() for a in (actions or DEFAULT_ACTIONS) if a and a.strip()][:3]
+    event = (event or "").strip() or None
     if not actions:
         raise ValueError("give 1 to 3 ego actions")
     rec = store.get(cid)
@@ -267,6 +270,7 @@ def start_counterfactuals(cid, actions):
         for k in [k for k in r["variants"] if k.startswith("cf")]:
             del r["variants"][k]
         r.pop("cf_stack", None)
+        r["cf_event"] = event
         for k, a in zip(keys, actions):
             r["variants"][k] = {"kind": "counterfactual", "label": a, "action": a, "status": "queued"}
     store.update(cid, setup)
@@ -312,6 +316,9 @@ def run_counterfactual(cid, key):
         v, f = rec["variants"][key], rec["variants"]["forecast"]
         seconds, seed, action = rec["seconds"], f.get("seed", DEFAULT_SEED), v["action"]
         caption, note, mode, prompt = f.get("caption"), None, "raw", None
+        event = rec.get("cf_event")
+        if event:
+            caption, note = None, "shared event added to every variant: rewrite mode, same seed"
         if caption:
             cap = caption if isinstance(caption, str) else json.dumps(caption, ensure_ascii=False)
             _set_variant(cid, key, status="editing caption")
@@ -319,14 +326,14 @@ def run_counterfactual(cid, key):
                 prompt = validate_caption(cap, judge.edit_caption(cap, action, seconds), seconds)
             except Exception as e:  # fall back to a plain prompt with the same seed
                 note = f"raw caption edit failed ({e}); used rewrite mode with the same seed"
-        else:
+        elif not event:
             note = "forecast returned no caption; used rewrite mode with the same seed"
         if prompt is None:
-            mode, prompt = "rewrite", build_prompt(rec["scene"]["scene"], action, camera=rec.get("camera", "car"))
+            mode, prompt = "rewrite", build_prompt(rec["scene"]["scene"], action, extra=event, camera=rec.get("camera", "car"))
         _set_variant(cid, key, status="generating", prompt=prompt, prompt_mode=mode, seed=seed, note=note)
         res = _generate(cid, key, prompt, seed, mode, seconds)
         _set_variant(cid, key, status="labelling", **res)
-        lab = judge.outcome(_frames(cid, res["files"]["output.mp4"], f"frames_{key}"), f"the camera car {_clause(action)}")
+        lab = judge.outcome(_frames(cid, res["files"]["output.mp4"], f"frames_{key}"), f"the camera vehicle {_clause(action)}" + (f". Also: {event}" if event else ""))
         _set_variant(cid, key, status="done", outcome=lab["outcome"], outcome_note=lab["note"])
     except Exception as e:
         _fail(cid, key, e)

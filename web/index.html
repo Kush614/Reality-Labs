@@ -136,6 +136,8 @@
         <div class="col"><input type="text" class="cfIn" value="begins braking firmly at 2 seconds and stops by 4 seconds"></div>
         <div class="col"><input type="text" class="cfIn" value="steers smoothly into the left lane starting at 1 second and keeps going"></div>
       </div>
+      <label>Optional event shared by all three (e.g. "At about 1 second a car on the left cuts across the lane ahead to turn right")</label>
+      <input type="text" id="cfEvent">
       <div style="margin-top:10px"><button class="btn" id="cfBtn">Generate counterfactuals</button> <span id="cfMsg"></span></div>
       <video id="cfStack" controls muted loop playsinline style="display:none;margin-top:12px"></video>
       <div class="variants" id="cfList"></div>
@@ -306,7 +308,7 @@ function renderVariants(c, prefix, sel) {
 $('#cfBtn').onclick = async () => {
   const actions = $$('.cfIn').map(i => i.value.trim()).filter(Boolean);
   $('#cfMsg').textContent = '';
-  try { await api(`/cases/${current}/counterfactuals`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ actions }) }); refresh(); }
+  try { await api(`/cases/${current}/counterfactuals`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ actions, event: $('#cfEvent').value.trim() || null }) }); refresh(); }
   catch (e) { $('#cfMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
 };
 $('#scBtn').onclick = async () => {
