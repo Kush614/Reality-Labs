@@ -33,6 +33,26 @@ The judge is a vision LLM. With `JUDGE_PROVIDER=openai` it uses OpenAI's Respons
 .venv/bin/uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
+## iOS app (Expo Go)
+
+`mobile/` is an Expo (TypeScript, SDK 58) app that runs in **Expo Go**, with no Xcode needed. It locks to landscape. Screen 1: pick a dashcam video from the photo library, scrub, tap "Use this frame", choose 5 or 10 s and car or bicycle, and upload with your location if you allow it. Screen 2: polls every 5 s, then shows the side-by-side, the score and the per-question table. Existing cases are listed on screen 1. The app holds no secrets; it only talks to the backend.
+
+```bash
+cd mobile && npm install
+echo "EXPO_PUBLIC_API_URL=http://$(ipconfig getifaddr en0):8000" > .env   # phone and Mac on the same Wi-Fi
+npx expo start --lan            # scan the QR code with the iPhone camera, which opens Expo Go
+```
+
+The backend URL can also be changed inside the app (bottom of screen 1).
+
+## Sharing clips
+
+```bash
+.venv/bin/python -m backend.cli share <case_id> --width 832 --blur "x,y,w,h@t1-t2"
+```
+
+This burns in the label, optionally downscales, and blurs the boxes you mark. **There is no automatic face or plate detection.** OpenCV's bundled detectors were tried and missed readable plates, so watch the whole clip before posting it. Prefer clips where nothing is readable.
+
 ## How a forecast is built and scored
 
 - `clips.py` uses one shared ffmpeg filter (`scale=1248:704:force_original_aspect_ratio=increase,crop=1248:704`) for both `start.png` and the real continuation `real.mp4` (24 fps, no audio), so the two match frame for frame. If the dashcam burns in a timestamp or logo, pass `crop` (`w:h:x:y`). The crop is applied before scaling.
