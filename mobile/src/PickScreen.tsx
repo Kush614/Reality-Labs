@@ -65,7 +65,7 @@ export default function PickScreen({ openCase, recorded, clearRecorded, openReco
   const [progress, setProgress] = useState<string | null>(null);
   const [askConsent, setAskConsent] = useState(false);
   const player = useVideoPlayer(clip?.uri ?? null, p => { p.muted = true; });
-  useOrientation(clip ? 'landscape' : 'portrait'); // dashboard upright; scrubbing a 16:9 clip sideways
+  useOrientation(clip ? 'any' : 'portrait'); // dashboard upright; the clip preview follows the phone
 
   // A clip just recorded in the app was handed over at mount (see useState below); clear it from the parent once taken.
   useEffect(() => {

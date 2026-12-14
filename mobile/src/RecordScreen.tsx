@@ -1,7 +1,7 @@
 // Record in the app: a short brief per camera mode, then the camera with live directions
 // (timer + target band, tilt / shake / pace hints, GPS fix). The clip's pin is the phone's GPS while filming.
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import { Accelerometer } from 'expo-sensors';
@@ -59,7 +59,7 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
   const [step, setStep] = useState<'brief' | 'camera'>('brief');
   const [mode, setMode] = useState<Camera>(bounty?.camera ?? 'robot');
   const onBounty = !!bounty && bounty.camera === mode;
-  useOrientation(step === 'camera' ? 'landscape' : 'portrait'); // 16:9 footage needs the phone sideways
+  useOrientation(step === 'camera' ? 'any' : 'portrait'); // record holding the phone either way
   const [camPerm, requestCamPerm] = useCameraPermissions();
   const [ready, setReady] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -68,6 +68,8 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
   const [hint, setHint] = useState<{ text: string; bad: boolean } | null>(null);
   const cam = useRef<CameraView>(null);
   const recRef = useRef(false);
+  const { width: sw, height: sh } = useWindowDimensions();
+  const portrait = sh > sw;
   const [trail, setTrail] = useState<{ latitude: number; longitude: number }[]>([]);
   const [heading, setHeading] = useState<number | null>(null);
   const startFix = useRef<{ lat: number; lng: number } | null>(null);
@@ -130,24 +132,24 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
     const id = setInterval(() => {
       const t = recording ? (Date.now() - t0.current) / 1000 : 0;
       if (recording) setElapsed(t);
-      const { z, y } = tilt.current;
+      const { z } = tilt.current;
       const s = shake.current;
       const mean = s.reduce((a, b) => a + b, 0) / (s.length || 1);
       const sd = Math.sqrt(s.reduce((a, b) => a + (b - mean) ** 2, 0) / (s.length || 1));
       const speed = gps?.speed ?? null;
       let h: { text: string; bad: boolean };
-      if (Math.abs(y) > 0.7) h = { text: 'Turn the phone sideways (landscape)', bad: true };
-      else if (Math.abs(z) > 0.55) h = { text: 'Point the camera straight ahead — not at the ground or sky', bad: true };
+      if (Math.abs(z) > 0.55) h = { text: 'Point the camera straight ahead — not at the ground or sky', bad: true };
       else if (sd > 0.18) h = { text: 'Hold it steadier', bad: true };
       else if (recording && mode === 'robot' && speed != null && speed > 3) h = { text: 'Too fast for a robot — walk at a normal pace', bad: true };
       else if (recording && t > 4 && speed != null && speed >= 0 && speed < 0.3) h = { text: 'Keep moving forward — moving clips work best', bad: true };
       else if (!recording && !gps) h = { text: 'Waiting for GPS… you can start, the pin comes in when it’s found', bad: false };
+      else if (!recording && portrait) h = { text: 'Portrait works — sideways captures more of the road', bad: false };
       else if (!recording) h = { text: 'Looks good — tap the red button to record', bad: false };
       else h = { text: stageHint(mode, t), bad: false };
       setHint(h);
     }, 330);
     return () => clearInterval(id);
-  }, [step, recording, gps, mode]);
+  }, [step, recording, gps, mode, portrait]);
 
   // First fix during the recording is the pin.
   useEffect(() => {
@@ -223,7 +225,7 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
             <View key={i} style={st.tip}><Text style={st.tipNum}>{i + 1}</Text><Text style={st.tipText}>{line}</Text></View>
           ))}
           <Text style={st.note}>Live tips appear on screen while you record. Recording stops by itself at {MAX_S} seconds.</Text>
-          <Text style={st.note}>{'\u{1F4F1}\u21BB'} The camera opens sideways (landscape) {'\u2014'} the world model works on widescreen video, so turn your phone when you tap below.</Text>
+          <Text style={st.note}>{'\u{1F4F1}\u21BB'} Hold the phone upright or sideways {'\u2014'} both work. The world model uses a widescreen (16:9) window, so sideways keeps more of the road; upright clips use the middle band of the frame.</Text>
           <Pressable style={st.primary} onPress={start}><Text style={st.primaryText}>Open camera</Text></Pressable>
         </ScrollView>
       </View>
@@ -251,8 +253,7 @@ export default function RecordScreen({ bounty, done, cancel, openHelp }: {
         </View>
       </View>
       {recording && gps ? (
-        <RecordMiniMap at={{ latitude: gps.lat, longitude: gps.lng }} heading={heading} trail={trail} mode={mode}
-          moving={gps.speed != null && gps.speed > 0.4} />
+        <RecordMiniMap at={{ latitude: gps.lat, longitude: gps.lng }} heading={heading} trail={trail} mode={mode} speed={gps.speed} />
       ) : null}
       {hint && (
         <View style={[st.hint, hint.bad && st.hintBad]}><Text style={st.hintText}>{hint.text}</Text></View>

@@ -83,7 +83,7 @@ function Reward({ id, openDashboard }: { id: string; openDashboard: () => void }
 
 export default function CaseScreen({ id, back }: { id: string; back: () => void }) {
   const [c, setC] = useState<Case | null>(null);
-  useOrientation('landscape'); // predicted and real clips side by side
+  useOrientation('any'); // side by side reads best sideways, but follows the phone
   const [netErr, setNetErr] = useState<string | null>(null);
   const [poll, setPoll] = useState(0);              // bump to restart polling after starting what-ifs
   const [chosen, setChosen] = useState<boolean[]>([true, true, true]);
