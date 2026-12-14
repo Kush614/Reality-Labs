@@ -58,7 +58,7 @@
 
   /* ---------- phones ---------- */
   .phones { display:flex; flex-wrap:wrap; gap:34px; align-items:center; justify-content:center; margin-top:34px; }
-  .phonebox { text-align:center; }
+  .phonebox { text-align:center; display:flex; flex-direction:column; align-items:center; }
   .phonebox .cap { color:var(--dim); font-size:13px; margin-top:12px; max-width:300px; margin-left:auto; margin-right:auto; }
   .phonebox .cap b { color:var(--text); display:block; font-size:15px; }
   .device { position:relative; background:#000; border-radius:42px; padding:12px; box-shadow:0 0 0 2px #2c313c, 0 0 0 9px #0f1116, 0 0 0 10px #2c313c, 0 40px 80px rgba(0,0,0,.6); }
@@ -124,7 +124,7 @@
   .browser.tall img { height:560px; object-fit:cover; object-position:top; transition:object-position 4s ease; }
   .browser.tall:hover img { object-position:bottom; }
   .webgrid { display:grid; grid-template-columns:1.2fr 1fr; gap:24px; margin-top:30px; }
-  .webgrid .cap { margin:10px 2px 0; color:var(--dim); font-size:14px; } .webgrid .cap b { color:var(--text); }
+  .webgrid .cap { margin:26px 2px 0; color:var(--dim); font-size:14px; } .webgrid .cap b { color:var(--text); }
 
   /* ---------- use cases ---------- */
   .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:28px; }
@@ -147,9 +147,67 @@
   .meter i { display:block; height:100%; }
   footer { padding:40px 0 60px; color:#5c6475; font-size:13px; text-align:center; border-top:1px solid #161a22; }
 
-  .reveal { opacity:0; transform:translateY(24px); transition:opacity .8s ease, transform .8s ease; }
-  .reveal.in { opacity:1; transform:none; }
+  .reveal { opacity:0; translate:0 28px; transition:opacity .8s ease var(--d,0s), translate .8s ease var(--d,0s), rotate .9s cubic-bezier(.2,.8,.2,1) var(--d,0s); }
+  .reveal.in { opacity:1; translate:0 0; }
   @media (max-width:980px) { .hero .grid, .webgrid, .biz { grid-template-columns:1fr; } .steps { grid-template-columns:1fr 1fr; } .cards { grid-template-columns:1fr; } .step::after { display:none; } .device.land { width:min(560px,92vw); } }
+
+  /* ================= 3D layer ================= */
+  .hero { position:relative; overflow:hidden; }
+  .hero .wrap { position:relative; z-index:1; }
+  .hero::before { content:''; position:absolute; left:-40%; right:-40%; bottom:-6%; height:62%; z-index:0;
+    background-image:linear-gradient(rgba(169,139,255,.35) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(74,163,255,.3) 1.5px, transparent 1.5px);
+    background-size:64px 64px; transform:perspective(420px) rotateX(72deg); transform-origin:50% 100%;
+    animation:gridmove 2.4s linear infinite; -webkit-mask-image:linear-gradient(transparent, #000 75%); mask-image:linear-gradient(transparent, #000 75%); }
+  .hero::after { content:''; position:absolute; left:0; right:0; bottom:12%; height:2px; z-index:0; background:linear-gradient(90deg, transparent, #a98bff, #4aa3ff, transparent); box-shadow:0 0 30px 6px rgba(169,139,255,.45); opacity:.6; }
+  @keyframes gridmove { to { background-position:0 64px, 0 0; } }
+  .orb { position:absolute; border-radius:50%; z-index:0; pointer-events:none;
+    background:radial-gradient(circle at 32% 28%, #fff 0, #d9ccff 8%, #a98bff 26%, #4b33b0 58%, #160f3a 100%);
+    box-shadow:0 40px 80px rgba(0,0,0,.55), inset -10px -14px 30px rgba(0,0,0,.45); animation:orb 9s ease-in-out infinite; }
+  .orb.b { background:radial-gradient(circle at 32% 28%, #fff 0, #cfe6ff 8%, #4aa3ff 28%, #1b4fa8 60%, #07152f 100%); animation-duration:11s; animation-delay:-3s; }
+  .orb.g { background:radial-gradient(circle at 32% 28%, #fff 0, #c9f7de 8%, #2fd07f 28%, #11663b 62%, #041a0f 100%); animation-duration:13s; animation-delay:-6s; }
+  @keyframes orb { 50% { translate:0 -26px; rotate:12deg; } }
+
+  h1 .grad { filter:drop-shadow(0 1px 0 #6b55d0) drop-shadow(0 2px 0 #5642b3) drop-shadow(0 3px 0 #443494) drop-shadow(0 4px 0 #342776) drop-shadow(0 18px 24px rgba(0,0,0,.7)); }
+  h2 { text-shadow:0 1px 0 #3a4050, 0 2px 0 #30353f, 0 3px 0 #262a33, 0 4px 0 #1d2028, 0 14px 22px rgba(0,0,0,.7); }
+  .btn { transition:transform .15s, box-shadow .15s; }
+  .btn.p { box-shadow:0 6px 0 #8b90a0, 0 14px 30px rgba(0,0,0,.45); }
+  .btn.s { box-shadow:0 6px 0 #1b1f29, 0 14px 30px rgba(0,0,0,.45); background:var(--panel); }
+  .btn:hover { transform:translateY(2px); } .btn.p:hover { box-shadow:0 4px 0 #8b90a0, 0 8px 18px rgba(0,0,0,.45); }
+  .btn:active { transform:translateY(6px); box-shadow:0 0 0 #000 !important; }
+
+  /* tilt: base angle (--bx/--by) + live mouse angle (--rx/--ry) */
+  .tilt { position:relative; transform-style:preserve-3d; will-change:transform;
+    transform:perspective(1300px) rotateX(calc(var(--bx,0deg) + var(--rx,0deg))) rotateY(calc(var(--by,0deg) + var(--ry,0deg)));
+    transition:transform .6s cubic-bezier(.2,.8,.2,1), box-shadow .6s, opacity .8s ease var(--d,0s), translate .8s ease var(--d,0s), rotate .9s cubic-bezier(.2,.8,.2,1) var(--d,0s); }
+  .tilt.live { transition:transform .08s linear, box-shadow .6s, opacity .8s ease var(--d,0s), translate .8s ease var(--d,0s), rotate .9s cubic-bezier(.2,.8,.2,1) var(--d,0s); }
+  .l3d { --by:16deg; --bx:4deg; } .r3d { --by:-16deg; --bx:4deg; } .x3d { --bx:14deg; }
+  .tilt:hover { --bx:0deg; --by:0deg; }
+  .glare { position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:20; opacity:0; transition:opacity .4s;
+    background:radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.22), transparent 45%); mix-blend-mode:screen; }
+  .tilt:hover .glare { opacity:1; }
+
+  .hero .stage { box-shadow:0 1px 0 #3a4152, 0 2px 0 #2d3342, 0 3px 0 #252a37, 0 4px 0 #1f232e, 0 5px 0 #191c25, 0 60px 120px rgba(0,0,0,.7), 0 0 80px -10px rgba(169,139,255,.45); }
+  .browser { box-shadow:0 1px 0 #363c4c, 0 2px 0 #2b303d, 0 3px 0 #232733, 0 50px 110px rgba(0,0,0,.65), 0 0 70px -20px rgba(74,163,255,.45); }
+  .device { animation:float 6s ease-in-out infinite; }
+  .phonebox:nth-child(2) .device { animation-delay:-3s; }
+  @keyframes float { 50% { translate:0 -12px; } }
+  .phonebox::after { content:''; display:block; height:22px; margin:6px auto 0; width:70%; border-radius:50%; background:radial-gradient(ellipse, rgba(169,139,255,.35), transparent 70%); filter:blur(6px); animation:shadowp 6s ease-in-out infinite; }
+  @keyframes shadowp { 50% { transform:scale(.85); opacity:.6; } }
+  .phonebox .cap { order:3; }
+  .phones { perspective:1600px; }
+
+  .steps { perspective:1100px; }
+  .steps .reveal { rotate:x 75deg; transform-origin:50% 100%; } .steps .reveal.in { rotate:x 0deg; }
+  .step, .uc, .box { box-shadow:0 1px 0 #262b37, 0 2px 0 #20242e, 0 3px 0 #1b1e27, 0 24px 50px rgba(0,0,0,.45); }
+  .step:hover, .uc:hover, .box:hover { box-shadow:0 1px 0 #262b37, 0 2px 0 #20242e, 0 3px 0 #1b1e27, 0 30px 70px rgba(0,0,0,.55), 0 0 40px -8px rgba(169,139,255,.35); }
+  .step .ic, .uc .ic { display:inline-grid; place-items:center; width:54px; height:54px; border-radius:16px; font-size:28px; transform:translateZ(30px);
+    background:linear-gradient(145deg, #2a2f3d, #151820); box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 8px 0 #0c0e13, 0 16px 24px rgba(0,0,0,.5); }
+  .step h3, .uc h3 { transform:translateZ(20px); }
+  .big { box-shadow:0 1px 0 #4a3f8a, 0 2px 0 #3d3474, 0 3px 0 #30295d, 0 4px 0 #261f4b, 0 40px 90px rgba(0,0,0,.6), 0 0 90px -20px rgba(169,139,255,.5); }
+  .big b[id^=l] { display:inline-block; transform:translateZ(40px); text-shadow:0 2px 0 rgba(0,0,0,.4), 0 10px 20px rgba(0,0,0,.5); }
+  .meter { box-shadow:inset 0 2px 4px rgba(0,0,0,.6); } .meter i { box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 0 12px currentColor; border-radius:6px; }
+  @media (max-width:980px) { .l3d, .r3d { --by:0deg; --bx:0deg; } }
+  @media (prefers-reduced-motion: reduce) { .hero::before, .orb, .device, .phonebox::after { animation:none; } .tilt { --bx:0deg; --by:0deg; } }
 </style>
 </head>
 <body>
@@ -160,7 +218,7 @@
 </div></nav>
 
 <!-- =============== HERO =============== -->
-<header class="hero"><div class="wrap grid">
+<header class="hero"><span class="orb" style="width:90px;height:90px;left:4%;top:16%"></span><span class="orb b" style="width:54px;height:54px;right:6%;top:9%"></span><span class="orb g" style="width:40px;height:40px;left:3%;top:82%"></span><div class="wrap grid">
   <div>
     <div class="eyebrow">World model × reality</div>
     <h1><span class="grad">Did the AI see what really happened next?</span></h1>
@@ -171,7 +229,7 @@
     </div>
   </div>
   <div>
-    <div class="stage">
+    <div class="stage tilt r3d" data-tilt="12">
       <video src="/about/forecast-robot.mp4" autoplay muted loop playsinline></video>
       <svg viewBox="0 0 1248 704" preserveAspectRatio="none" aria-label="Animated overlay: robot path, detected person, missed car, what-if branches">
         <defs>
@@ -230,11 +288,11 @@
   <h2>From one street clip to a scored, mapped training signal</h2>
   <p class="lead">Five steps, about 35 seconds end to end.</p>
   <div class="steps">
-    <div class="step reveal"><span class="n">1</span><div class="ic">📱</div><h3>Film</h3><p>Record in the app at car, bike or robot height. Live directions; GPS pins the clip.</p></div>
-    <div class="step reveal"><span class="n">2</span><div class="ic">🧠</div><h3>Predict</h3><p>FastPAN2 sees only the first frame and your own motion, and imagines the next 5–10 s.</p></div>
-    <div class="step reveal"><span class="n">3</span><div class="ic">⚖️</div><h3>Score</h3><p>A vision judge asks the same questions of prediction and reality: people, vehicles, signals, path.</p></div>
-    <div class="step reveal"><span class="n">4</span><div class="ic">📊</div><h3>Analyze</h3><p>Teams slice failures by scene, light, weather and road type; replay what-ifs.</p></div>
-    <div class="step reveal"><span class="n">5</span><div class="ic">🎯</div><h3>Bounty</h3><p>Coverage gaps and low scores become paid bounties — so people film what the model needs.</p></div>
+    <div class="step reveal tilt" data-tilt="14"><span class="n">1</span><div class="ic">📱</div><h3>Film</h3><p>Record in the app at car, bike or robot height. Live directions; GPS pins the clip.</p></div>
+    <div class="step reveal tilt" data-tilt="14"><span class="n">2</span><div class="ic">🧠</div><h3>Predict</h3><p>FastPAN2 sees only the first frame and your own motion, and imagines the next 5–10 s.</p></div>
+    <div class="step reveal tilt" data-tilt="14"><span class="n">3</span><div class="ic">⚖️</div><h3>Score</h3><p>A vision judge asks the same questions of prediction and reality: people, vehicles, signals, path.</p></div>
+    <div class="step reveal tilt" data-tilt="14"><span class="n">4</span><div class="ic">📊</div><h3>Analyze</h3><p>Teams slice failures by scene, light, weather and road type; replay what-ifs.</p></div>
+    <div class="step reveal tilt" data-tilt="14"><span class="n">5</span><div class="ic">🎯</div><h3>Bounty</h3><p>Coverage gaps and low scores become paid bounties — so people film what the model needs.</p></div>
   </div>
 </div></section>
 
@@ -245,7 +303,7 @@
   <p class="lead">A pocket data-collection rig with a game loop: live filming directions, a Street-View-style map with your character, instant scores, rewards and bounties.</p>
   <div class="phones">
     <div class="phonebox reveal">
-      <div class="device port"><div class="notch"></div><div class="screen"><div class="m-dash">
+      <div class="device port tilt l3d" data-tilt="14"><div class="notch"></div><div class="screen"><div class="m-dash">
         <div class="m-row"><b style="font-size:15px">Reality Check</b><span class="m-small" style="background:#1c1c1e;padding:3px 8px;border-radius:999px;color:#fff">? Help</span></div>
         <div class="m-card m-earn"><div class="m-small">Total earned</div><div class="v">$3.00</div><div style="color:#c7f5d9;font-weight:700">+$3.00 today</div><div style="color:#8fb8a0;font-size:8px;margin-top:3px">Pilot estimate · payouts not live yet</div></div>
         <div class="m-grid">
@@ -266,7 +324,7 @@
     </div>
 
     <div class="phonebox reveal">
-      <div class="device land"><div class="notch"></div><div class="screen"><div class="m-rec">
+      <div class="device land tilt r3d" data-tilt="12"><div class="notch"></div><div class="screen"><div class="m-rec">
         <span class="m-pill" style="left:34px;top:10px">Stop</span>
         <span class="m-pill" style="left:50%;transform:translateX(-50%);top:10px">🎯 Sidewalk at night +$1.00</span>
         <span class="m-pill" style="right:12px;top:10px;color:#5ee39a">GPS ±4 m</span>
@@ -292,7 +350,7 @@
 
   <div class="phones">
     <div class="phonebox reveal">
-      <div class="device land"><div class="notch"></div><div class="screen" style="background:#000">
+      <div class="device land tilt l3d" data-tilt="12"><div class="notch"></div><div class="screen" style="background:#000">
         <div class="m-res"><div class="p"><span class="lbl">PREDICTED</span></div><div class="r">🔒<br>your real clip<br><span style="font-weight:500;font-size:9px">private to you</span></div></div>
         <div class="m-score">67<div style="font-size:8px;color:#ddd;font-weight:700">match score</div></div>
         <div class="m-earned"><div style="flex:1"><div style="color:#c7f5d9;font-weight:700;font-size:10px">You earned</div><div style="color:#30d158;font-size:24px;font-weight:900;line-height:1.05">+$1.50</div>
@@ -302,7 +360,7 @@
       <div class="cap"><b>The verdict, then the reward</b>Prediction vs reality, the score, and an animated reward card with the breakdown.</div>
     </div>
     <div class="phonebox reveal">
-      <div class="device port"><div class="notch"></div><div class="screen"><div class="m-chat">
+      <div class="device port tilt r3d" data-tilt="14"><div class="notch"></div><div class="screen"><div class="m-chat">
         <div class="m-row"><b style="font-size:15px">Help</b><span style="color:#7cc4ff">Done</span></div>
         <div class="m-b bot">Hi! I can help with recording good clips, scores, the map, privacy and rewards.</div>
         <div class="m-b me">How do I record for robot mode?</div>
@@ -324,13 +382,13 @@
   <p class="lead">Real screenshots from the running system.</p>
   <div class="webgrid">
     <div class="reveal">
-      <div class="browser tall"><div class="bar"><i></i><i></i><i></i><span>reality-check / teams</span></div><img src="/about/web-teams.jpg" alt="Team dashboard screenshot"></div>
+      <div class="browser tall tilt l3d" data-tilt="6"><div class="bar"><i></i><i></i><i></i><span>reality-check / teams</span></div><img src="/about/web-teams.jpg" alt="Team dashboard screenshot"></div>
       <p class="cap"><b>Team dashboard.</b> Miss rate per question (traffic signals 57%), score distribution, scenario × conditions heatmap with coverage gaps, live bounties, failure explorer, CSV — and an analyst chatbot that answers from the data with clickable case IDs. <span class="dim">(Hover to scroll.)</span></p>
     </div>
     <div style="display:flex; flex-direction:column; gap:24px">
-      <div class="reveal"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>reality-check / sf live map</span></div><img src="/about/web-sfmap.jpg" alt="SF live map screenshot"></div>
+      <div class="reveal"><div class="browser tilt r3d" data-tilt="6"><div class="bar"><i></i><i></i><i></i><span>reality-check / sf live map</span></div><img src="/about/web-sfmap.jpg" alt="SF live map screenshot"></div>
         <p class="cap"><b>SF live map.</b> Every clip as a pin; click for the generated clip and which checks matched. Public-safe: real footage never appears.</p></div>
-      <div class="reveal"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>reality-check / hub</span></div><img src="/about/web-hub.jpg" alt="Hub screenshot"></div>
+      <div class="reveal"><div class="browser tilt r3d" data-tilt="6"><div class="bar"><i></i><i></i><i></i><span>reality-check / hub</span></div><img src="/about/web-hub.jpg" alt="Hub screenshot"></div>
         <p class="cap"><b>One hub.</b> Live KPIs, open bounties and every tool behind one link.</p></div>
     </div>
   </div>
@@ -341,7 +399,7 @@
   <div class="eyebrow">Counterfactuals</div>
   <h2>Same moment, different decisions</h2>
   <p class="lead">Keep the start frame and the random seed; change only what the ego vehicle does. Each branch gets an outcome: clear, close, or contact.</p>
-  <div class="stage reveal" style="aspect-ratio:2496/470; margin-top:26px">
+  <div class="stage reveal tilt x3d" data-tilt="6" style="aspect-ratio:2496/470; margin-top:26px">
     <video src="/about/whatifs.mp4" autoplay muted loop playsinline></video>
     <svg viewBox="0 0 2496 470" preserveAspectRatio="none">
       <g font-size="34" font-weight="800">
@@ -364,12 +422,12 @@
   <div class="eyebrow">Use cases</div>
   <h2>Who uses Reality Check</h2>
   <div class="cards">
-    <div class="uc reveal"><div class="ic">🤖</div><div class="who">Sidewalk-robot companies</div><h3>Stress-test perception where robots drive</h3><p>Phone clips at robot height across real crossings, curb ramps and crowds — scored against the world model, pinned to the exact block.</p><div class="ex">“Show every SF crossing where the model missed a vehicle in the path.”</div></div>
-    <div class="uc reveal"><div class="ic">🚗</div><div class="who">ADAS / AV teams</div><h3>Find the model's blind spots fast</h3><p>Per-question miss rates by scene, light, weather and OSM road type; failure explorer with predicted-vs-real video.</p><div class="ex">“Traffic signals fail 57% of the time on car clips — pull those cases.”</div></div>
-    <div class="uc reveal"><div class="ic">🛡️</div><div class="who">Insurers & claims</div><h3>“What happens next” for triage</h3><p>From one dashcam frame, generate plausible next seconds under different driver actions, and show how often that kind of prediction matched reality.</p><div class="ex">“If the driver brakes 1 s late — clear, close or contact?”</div></div>
-    <div class="uc reveal"><div class="ic">🧑‍🏫</div><div class="who">Telematics & driver coaching</div><h3>Coaching clips from real moments</h3><p>Turn a driver's own near-miss into side-by-side what-ifs: what earlier braking or a lane change would have looked like.</p><div class="ex">Clearly labelled illustrations, never evidence.</div></div>
-    <div class="uc reveal"><div class="ic">🎯</div><div class="who">Data operations</div><h3>Collect what the model needs</h3><p>Coverage gaps become bounties in the app. Contributors are paid more for the clips the model gets wrong.</p><div class="ex">“+$1.50 — intersections in the rain (model scores 20).”</div></div>
-    <div class="uc reveal"><div class="ic">📱</div><div class="who">Contributors</div><h3>Earn from your commute</h3><p>Record with live directions, get an instant verdict and a reward breakdown, chase bounties. Your real footage stays private.</p><div class="ex">Pilot: estimates only today.</div></div>
+    <div class="uc reveal tilt" data-tilt="10"><div class="ic">🤖</div><div class="who">Sidewalk-robot companies</div><h3>Stress-test perception where robots drive</h3><p>Phone clips at robot height across real crossings, curb ramps and crowds — scored against the world model, pinned to the exact block.</p><div class="ex">“Show every SF crossing where the model missed a vehicle in the path.”</div></div>
+    <div class="uc reveal tilt" data-tilt="10"><div class="ic">🚗</div><div class="who">ADAS / AV teams</div><h3>Find the model's blind spots fast</h3><p>Per-question miss rates by scene, light, weather and OSM road type; failure explorer with predicted-vs-real video.</p><div class="ex">“Traffic signals fail 57% of the time on car clips — pull those cases.”</div></div>
+    <div class="uc reveal tilt" data-tilt="10"><div class="ic">🛡️</div><div class="who">Insurers & claims</div><h3>“What happens next” for triage</h3><p>From one dashcam frame, generate plausible next seconds under different driver actions, and show how often that kind of prediction matched reality.</p><div class="ex">“If the driver brakes 1 s late — clear, close or contact?”</div></div>
+    <div class="uc reveal tilt" data-tilt="10"><div class="ic">🧑‍🏫</div><div class="who">Telematics & driver coaching</div><h3>Coaching clips from real moments</h3><p>Turn a driver's own near-miss into side-by-side what-ifs: what earlier braking or a lane change would have looked like.</p><div class="ex">Clearly labelled illustrations, never evidence.</div></div>
+    <div class="uc reveal tilt" data-tilt="10"><div class="ic">🎯</div><div class="who">Data operations</div><h3>Collect what the model needs</h3><p>Coverage gaps become bounties in the app. Contributors are paid more for the clips the model gets wrong.</p><div class="ex">“+$1.50 — intersections in the rain (model scores 20).”</div></div>
+    <div class="uc reveal tilt" data-tilt="10"><div class="ic">📱</div><div class="who">Contributors</div><h3>Earn from your commute</h3><p>Record with live directions, get an instant verdict and a reward breakdown, chase bounties. Your real footage stays private.</p><div class="ex">Pilot: estimates only today.</div></div>
   </div>
 </div></section>
 
@@ -378,20 +436,20 @@
   <div class="eyebrow">Business use case · speculative, near term</div>
   <h2>AV/ADAS scenario ideation and insurance “what-happens-next” visualization</h2>
   <div class="biz">
-    <div class="box reveal">
+    <div class="box reveal tilt" data-tilt="6">
       <h3>💳 Who pays</h3>
       <ul><li>Smaller AV teams</li><li>ADAS suppliers</li><li>Insurers</li><li>Telematics and driver-coaching firms</li></ul>
       <h3 style="margin-top:18px">📦 What they buy</h3>
       <p style="color:#cfd3dc;margin:6px 0 0">“From this dashcam frame, show 5 plausible next 10 seconds if the driver brakes late” — for scenario brainstorming, coaching clips and claims triage.</p>
     </div>
-    <div class="box reveal">
+    <div class="box reveal tilt" data-tilt="6">
       <h3>📈 Evidence the market pays</h3>
       <div class="stat"><b>$474M</b><span>Applied Intuition FY2025 revenue selling simulation and testing tools; serves 18 of the top 20 automakers.</span></div>
       <div class="stat"><b>GAIA</b><span>Wayve's generative world models are being proposed as evidence in UK safety cases.</span></div>
       <div class="stat" style="border:0"><b>25 / 100</b><span>Tractable counts 25 of the top 100 insurers as photo-AI claims customers.</span></div>
       <p class="src">Figures from the team's market research (finance.biggo.com, aiwiki, buildmvpfast, aitrace); verify before external use.</p>
     </div>
-    <div class="box warn reveal">
+    <div class="box warn reveal tilt" data-tilt="6">
       <h3>⚠️ Why it's speculative</h3>
       <ul>
         <li>PAN 2 isn't validated for safety-critical driving physics.</li>
@@ -399,13 +457,13 @@
         <li>It competes with NVIDIA Cosmos (20M+ downloads; adopted by Uber, Waabi, Li Auto and others).</li>
       </ul>
     </div>
-    <div class="box reveal">
+    <div class="box reveal tilt" data-tilt="6">
       <h3>🧭 Our answer: sell the scoring layer</h3>
       <p style="color:#cfd3dc;margin:6px 0 0">Generation is becoming a commodity. What a buyer can't get from a model card is <b>how often the model's crash / no-crash call matched reality</b> — per scenario, per condition, per city block. That's what Reality Check measures, with a collection engine that keeps filling the gaps.</p>
     </div>
   </div>
 
-  <div class="big reveal">
+  <div class="big reveal tilt" data-tilt="4">
     <div class="eyebrow" style="color:#c9b8ff">The scoring layer · live from this system</div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px" id="live">
       <div><div class="dim" style="font-size:13px">Clips scored</div><b style="font-size:36px" id="lClips">–</b></div>
@@ -425,7 +483,22 @@
 const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && e.target.classList.add('in')), { threshold: .15 });
 document.querySelectorAll('.reveal').forEach(el => io.observe(el));
 // stagger the how-it-works cards
-document.querySelectorAll('.steps .step').forEach((el, i) => el.style.transitionDelay = (i * 120) + 'ms');
+document.querySelectorAll('.steps .step').forEach((el, i) => el.style.setProperty('--d', (i * 120) + 'ms'));
+// 3D tilt that follows the pointer, with a moving glare
+if (matchMedia('(hover: hover)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  document.querySelectorAll('.tilt').forEach(el => {
+    const g = document.createElement('span'); g.className = 'glare'; el.appendChild(g);
+    const max = +el.dataset.tilt || 10;
+    el.addEventListener('pointermove', e => {
+      const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      el.style.setProperty('--ry', ((x - .5) * max).toFixed(2) + 'deg');
+      el.style.setProperty('--rx', ((.5 - y) * max).toFixed(2) + 'deg');
+      el.style.setProperty('--mx', (x * 100) + '%'); el.style.setProperty('--my', (y * 100) + '%');
+      el.classList.add('live');
+    });
+    el.addEventListener('pointerleave', () => { el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); el.classList.remove('live'); });
+  });
+}
 
 // live numbers for the scoring layer
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
