@@ -61,6 +61,7 @@
   <a data-go="sf">SF live map</a>
   <a data-go="robots">Robots worldwide</a>
   <a data-go="app">Phone app</a>
+  <a data-go="about">About</a>
   <span class="sp"></span>
   <span class="live" id="live">connecting…</span>
 </nav>
@@ -128,7 +129,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PAGES = {
   teams: '/teams.html', evaluator: '/index.html', sf: '/sf.html',
-  robots: '/sf.html?bbox=-180,-85,180,85&cam=robot',
+  robots: '/sf.html?bbox=-180,-85,180,85&cam=robot', about: '/about.html',
 };
 const loaded = {};
 function go(name, push = true) {

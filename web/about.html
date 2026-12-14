@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About · Reality Check</title>
+<style>
+  :root { --bg:#0b0d11; --panel:#12151c; --panel2:#1a1e27; --line:#252a35; --text:#eef0f5; --dim:#8d95a7; --good:#2fd07f; --mid:#f0b43a; --bad:#ff5a52; --blue:#4aa3ff; --violet:#a98bff; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif; overflow-x:hidden; }
+  a { color:var(--blue); text-decoration:none; }
+  .wrap { max-width:1180px; margin:0 auto; padding:0 24px; }
+  section { padding:84px 0; border-top:1px solid #161a22; }
+  .eyebrow { color:var(--violet); font-weight:800; letter-spacing:.08em; text-transform:uppercase; font-size:12px; margin-bottom:10px; }
+  h1 { font-size:clamp(34px,5vw,58px); line-height:1.05; margin:0 0 18px; font-weight:900; letter-spacing:-.02em; }
+  h2 { font-size:clamp(26px,3.2vw,38px); line-height:1.15; margin:0 0 14px; font-weight:900; letter-spacing:-.01em; }
+  h3 { margin:0 0 6px; font-size:18px; }
+  .lead { color:#c6cbd6; font-size:19px; max-width:720px; }
+  .dim { color:var(--dim); }
+  .grad { background:linear-gradient(90deg,#fff,#a98bff 45%,#4aa3ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:800; border:1px solid var(--line); background:var(--panel2); }
+  .btn { display:inline-block; padding:12px 18px; border-radius:12px; font-weight:800; }
+  .btn.p { background:#fff; color:#000; } .btn.s { border:1px solid var(--line); color:var(--text); }
+  nav.top { position:sticky; top:0; z-index:30; background:rgba(11,13,17,.85); backdrop-filter:blur(10px); border-bottom:1px solid #161a22; }
+  nav.top .wrap { display:flex; gap:18px; align-items:center; height:56px; }
+  nav.top b { font-weight:900; } nav.top b span { color:var(--good); }
+  nav.top .sp { flex:1; } nav.top a { color:var(--dim); font-weight:600; font-size:14px; } nav.top a:hover { color:var(--text); }
+
+  /* ---------- hero ---------- */
+  .hero { padding:64px 0 70px; border-top:0; background:radial-gradient(1000px 500px at 80% 10%, rgba(169,139,255,.16), transparent 60%), radial-gradient(800px 400px at 10% 80%, rgba(74,163,255,.12), transparent 60%); }
+  .hero .grid { display:grid; grid-template-columns: .9fr 1.25fr; gap:40px; align-items:center; }
+  .stage { position:relative; border-radius:20px; overflow:hidden; border:1px solid #2b3140; box-shadow:0 40px 120px rgba(0,0,0,.6), 0 0 0 6px rgba(255,255,255,.02); aspect-ratio:1248/704; background:#000; }
+  .stage video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .stage svg { position:absolute; inset:0; width:100%; height:100%; }
+  .stage .tagline { position:absolute; left:12px; bottom:10px; font-size:11px; font-weight:700; color:#ffe07a; background:rgba(0,0,0,.55); padding:3px 8px; border-radius:6px; }
+  .stage .score { position:absolute; right:14px; top:12px; background:rgba(0,0,0,.6); border:2px solid var(--mid); color:var(--mid); border-radius:14px; padding:4px 12px; text-align:center; font-weight:900; font-size:30px; line-height:1.1; }
+  .stage .score small { display:block; font-size:10px; font-weight:700; color:#ddd; }
+  .legend { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .legend .pill i { width:18px; height:3px; display:inline-block; border-radius:2px; }
+  /* svg animation */
+  .dash { stroke-dasharray:14 12; animation:flow 1.2s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset:-26; } }
+  .appear1 { animation:appear 6s infinite; } .appear2 { animation:appear2 6s infinite; } .appear3 { animation:appear3 6s infinite; }
+  @keyframes appear { 0%,8% { opacity:0 } 14%,92% { opacity:1 } 100% { opacity:0 } }
+  @keyframes appear2 { 0%,40% { opacity:0 } 48%,92% { opacity:1 } 100% { opacity:0 } }
+  @keyframes appear3 { 0%,62% { opacity:0 } 70%,92% { opacity:1 } 100% { opacity:0 } }
+  .boxpulse { animation:bp 1.6s ease-in-out infinite; } @keyframes bp { 50% { stroke-opacity:.35 } }
+
+  /* ---------- steps ---------- */
+  .steps { display:grid; grid-template-columns:repeat(5,1fr); gap:14px; margin-top:30px; position:relative; }
+  .step { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:18px; position:relative; }
+  .step .ic { font-size:30px; height:44px; }
+  .step .n { position:absolute; top:12px; right:14px; color:#3a4152; font-weight:900; font-size:22px; }
+  .step p { margin:6px 0 0; color:var(--dim); font-size:14px; }
+  .step:not(:last-child)::after { content:'→'; position:absolute; right:-14px; top:42%; color:var(--violet); font-weight:900; font-size:20px; z-index:2; animation:nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 50% { transform:translateX(4px) } }
+
+  /* ---------- phones ---------- */
+  .phones { display:flex; flex-wrap:wrap; gap:34px; align-items:center; justify-content:center; margin-top:34px; }
+  .phonebox { text-align:center; }
+  .phonebox .cap { color:var(--dim); font-size:13px; margin-top:12px; max-width:300px; margin-left:auto; margin-right:auto; }
+  .phonebox .cap b { color:var(--text); display:block; font-size:15px; }
+  .device { position:relative; background:#000; border-radius:42px; padding:12px; box-shadow:0 0 0 2px #2c313c, 0 0 0 9px #0f1116, 0 0 0 10px #2c313c, 0 40px 80px rgba(0,0,0,.6); }
+  .device.port { width:270px; height:560px; } .device.land { width:560px; height:270px; }
+  .screen { position:relative; width:100%; height:100%; border-radius:31px; overflow:hidden; background:#000; font-size:11px; line-height:1.35; text-align:left; }
+  .device.port .notch { position:absolute; top:12px; left:50%; transform:translateX(-50%); width:86px; height:24px; background:#000; border-radius:0 0 14px 14px; z-index:5; }
+  .device.land .notch { position:absolute; left:12px; top:50%; transform:translateY(-50%); width:24px; height:86px; background:#000; border-radius:0 14px 14px 0; z-index:5; }
+  /* dashboard mock */
+  .m-dash { padding:34px 12px 12px; display:flex; flex-direction:column; gap:7px; height:100%; overflow:hidden; }
+  .m-row { display:flex; gap:6px; justify-content:space-between; align-items:center; }
+  .m-card { background:#1c1c1e; border-radius:10px; padding:8px; }
+  .m-earn { background:#0f2a1c; border:1px solid #1f6b43; }
+  .m-earn .v { color:#30d158; font-size:30px; font-weight:900; line-height:1.05; animation:count 6s ease-out infinite; }
+  .m-small { color:#8e8e93; font-size:9px; font-weight:600; }
+  .m-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .m-grid .m-card b { font-size:17px; display:block; }
+  .m-btn { border-radius:10px; padding:8px; font-weight:800; display:flex; gap:8px; align-items:center; background:#1c1c1e; }
+  .m-btn.rec { background:#3a1210; border:1px solid #ff453a; }
+  .m-bounties { display:flex; gap:6px; overflow:hidden; }
+  .m-bounty { min-width:118px; background:#1d1830; border:1px solid #4b3d8a; border-radius:10px; padding:7px; }
+  .m-bounty .amt { color:#30d158; font-weight:900; }
+  .m-item { display:flex; align-items:center; gap:6px; background:#1c1c1e; border-radius:9px; padding:6px 8px; }
+  .m-item .s { border:1.5px solid; border-radius:999px; padding:0 6px; font-weight:800; font-size:10px; }
+  .m-item .a { color:#30d158; font-weight:800; margin-left:auto; }
+  /* recording mock */
+  .m-rec { position:absolute; inset:0; background:url(/about/frame-robot.jpg) center/cover; }
+  .m-rec::after { content:''; position:absolute; inset:0; background:linear-gradient(transparent 60%, rgba(0,0,0,.35)); }
+  .m-pill { position:absolute; background:rgba(0,0,0,.6); color:#fff; border-radius:999px; padding:3px 9px; font-weight:700; font-size:10px; z-index:3; }
+  .m-hint { position:absolute; top:40px; left:50%; transform:translateX(-50%); color:#fff; font-weight:800; border-radius:8px; padding:4px 10px; z-index:3; white-space:nowrap; }
+  .m-hint.a { background:rgba(0,0,0,.65); animation:fadeA 6s infinite; }
+  .m-hint.b { background:rgba(214,120,0,.92); animation:fadeB 6s infinite; }
+  @keyframes fadeA { 0%,42% { opacity:1 } 48%,70% { opacity:0 } 76%,100% { opacity:1 } }
+  @keyframes fadeB { 0%,42% { opacity:0 } 48%,70% { opacity:1 } 76%,100% { opacity:0 } }
+  .m-mini { position:absolute; left:30px; bottom:52px; width:118px; height:86px; border-radius:11px; border:2px solid rgba(255,255,255,.85); overflow:hidden; z-index:3; background:#e8e4dc; }
+  .m-bottom { position:absolute; left:30px; right:16px; bottom:10px; display:flex; align-items:center; gap:10px; z-index:3; }
+  .m-track { flex:1; height:5px; background:rgba(255,255,255,.3); border-radius:3px; overflow:hidden; position:relative; }
+  .m-track i { position:absolute; left:0; top:0; bottom:0; background:#5ee39a; animation:prog 6s linear infinite; }
+  @keyframes prog { from { width:5% } to { width:70% } }
+  .m-shutter { width:38px; height:38px; border-radius:50%; border:3px solid #fff; display:grid; place-items:center; }
+  .m-shutter i { width:14px; height:14px; border-radius:3px; background:#ff3b30; }
+  .bob { animation:bob .52s ease-in-out infinite alternate; } @keyframes bob { to { transform:translateY(-3px) } }
+  /* result mock */
+  .m-res { display:grid; grid-template-columns:1fr 1fr; height:58%; }
+  .m-res .p { background:url(/about/frame-robot.jpg) center/cover; position:relative; }
+  .m-res .r { background:repeating-linear-gradient(45deg,#15171c,#15171c 8px,#1b1e25 8px,#1b1e25 16px); display:grid; place-items:center; color:#8e8e93; font-weight:700; text-align:center; }
+  .m-res .lbl { position:absolute; top:6px; left:6px; background:rgba(0,0,0,.6); color:#fff; font-weight:800; font-size:9px; padding:1px 6px; border-radius:4px; }
+  .m-score { position:absolute; top:30px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.7); color:#f0b43a; border:2px solid #f0b43a; border-radius:12px; padding:2px 12px; font-weight:900; font-size:22px; text-align:center; z-index:4; }
+  .m-earned { margin:8px 12px 0 30px; background:#0f2a1c; border:1px solid #1f6b43; border-radius:12px; padding:8px 10px; display:flex; gap:10px; align-items:center; animation:pop 6s infinite; transform-origin:left center; }
+  @keyframes pop { 0%,20% { transform:scale(.85); opacity:0 } 28% { transform:scale(1.04); opacity:1 } 34%,100% { transform:scale(1); opacity:1 } }
+  /* chat mock */
+  .m-chat { padding:36px 12px 12px; display:flex; flex-direction:column; gap:7px; height:100%; }
+  .m-b { max-width:82%; padding:7px 10px; border-radius:13px; }
+  .m-b.me { align-self:flex-end; background:#fff; color:#000; } .m-b.bot { align-self:flex-start; background:#2c2c2e; color:#fff; }
+  .typing i { display:inline-block; width:5px; height:5px; margin:0 1px; border-radius:50%; background:#aaa; animation:ty 1s infinite; } .typing i:nth-child(2) { animation-delay:.15s } .typing i:nth-child(3) { animation-delay:.3s }
+  @keyframes ty { 50% { opacity:.2 } }
+
+  /* ---------- web screenshots ---------- */
+  .browser { border-radius:14px; overflow:hidden; border:1px solid #2b3140; background:#0d0f13; box-shadow:0 30px 90px rgba(0,0,0,.55); }
+  .browser .bar { height:34px; display:flex; align-items:center; gap:7px; padding:0 12px; background:#171a21; border-bottom:1px solid #252a35; }
+  .browser .bar i { width:11px; height:11px; border-radius:50%; background:#ff5f57; } .browser .bar i:nth-child(2) { background:#febc2e } .browser .bar i:nth-child(3) { background:#28c840 }
+  .browser .bar span { margin-left:12px; color:var(--dim); font-size:12px; background:#0d0f13; padding:3px 12px; border-radius:6px; }
+  .browser img { display:block; width:100%; }
+  .browser.tall img { height:560px; object-fit:cover; object-position:top; transition:object-position 4s ease; }
+  .browser.tall:hover img { object-position:bottom; }
+  .webgrid { display:grid; grid-template-columns:1.2fr 1fr; gap:24px; margin-top:30px; }
+  .webgrid .cap { margin:10px 2px 0; color:var(--dim); font-size:14px; } .webgrid .cap b { color:var(--text); }
+
+  /* ---------- use cases ---------- */
+  .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:28px; }
+  .uc { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:20px; }
+  .uc .ic { font-size:30px; }
+  .uc .who { color:var(--violet); font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; margin:6px 0 2px; }
+  .uc p { color:var(--dim); margin:6px 0 0; font-size:14.5px; }
+  .uc .ex { margin-top:10px; font-size:13px; background:var(--panel2); border-radius:10px; padding:8px 10px; color:#cfd3dc; }
+
+  /* ---------- business ---------- */
+  .biz { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:28px; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:22px; }
+  .box ul { margin:8px 0 0; padding-left:18px; color:#cfd3dc; } .box li { margin:5px 0; }
+  .stat { display:flex; gap:14px; align-items:baseline; padding:10px 0; border-bottom:1px solid #1d222c; }
+  .stat b { font-size:28px; font-weight:900; min-width:132px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .warn { border-color:#5a4520; background:linear-gradient(180deg,#1d1810,#12151c); }
+  .src { font-size:12px; color:#6d7588; margin-top:10px; }
+  .big { background:linear-gradient(135deg,#1a1530,#0f1a2a); border:1px solid #3b3270; border-radius:22px; padding:28px; margin-top:18px; }
+  .meter { height:12px; border-radius:6px; background:#232835; overflow:hidden; display:flex; margin:10px 0 4px; }
+  .meter i { display:block; height:100%; }
+  footer { padding:40px 0 60px; color:#5c6475; font-size:13px; text-align:center; border-top:1px solid #161a22; }
+
+  .reveal { opacity:0; transform:translateY(24px); transition:opacity .8s ease, transform .8s ease; }
+  .reveal.in { opacity:1; transform:none; }
+  @media (max-width:980px) { .hero .grid, .webgrid, .biz { grid-template-columns:1fr; } .steps { grid-template-columns:1fr 1fr; } .cards { grid-template-columns:1fr; } .step::after { display:none; } .device.land { width:min(560px,92vw); } }
+</style>
+</head>
+<body>
+<nav class="top"><div class="wrap">
+  <b>Reality <span>Check</span></b>
+  <a href="#how">How it works</a><a href="#app">Phone app</a><a href="#web">Web</a><a href="#whatif">What-ifs</a><a href="#uses">Use cases</a><a href="#business">Business</a>
+  <span class="sp"></span><a href="/hub.html" target="_top">Open the hub →</a>
+</div></nav>
+
+<!-- =============== HERO =============== -->
+<header class="hero"><div class="wrap grid">
+  <div>
+    <div class="eyebrow">World model × reality</div>
+    <h1><span class="grad">Did the AI see what really happened next?</span></h1>
+    <p class="lead">Reality Check gives a world model one frame of a real street and asks it to imagine the next seconds. Then we compare that imagination with what actually happened — question by question — and turn every miss into data worth collecting.</p>
+    <div style="display:flex; gap:10px; margin-top:22px; flex-wrap:wrap">
+      <a class="btn p" href="/hub.html" target="_top">Open the live hub</a>
+      <a class="btn s" href="#business">Business case ↓</a>
+    </div>
+  </div>
+  <div>
+    <div class="stage">
+      <video src="/about/forecast-robot.mp4" autoplay muted loop playsinline></video>
+      <svg viewBox="0 0 1248 704" preserveAspectRatio="none" aria-label="Animated overlay: robot path, detected person, missed car, what-if branches">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2fd07f"/></marker>
+          <marker id="ahr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ff5a52"/></marker>
+          <marker id="ahv" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a98bff"/></marker>
+          <path id="egoPath" d="M640,700 C630,600 600,470 560,330"/>
+          <filter id="glow"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <!-- predicted ego path -->
+        <path d="M640,700 C630,600 600,470 560,330" fill="none" stroke="#2fd07f" stroke-width="10" class="dash" marker-end="url(#ah)" filter="url(#glow)"/>
+        <!-- the agent character walking the path -->
+        <g>
+          <circle r="34" fill="#4aa3ff" opacity=".25"><animate attributeName="r" values="22;48" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".45;0" dur="1.4s" repeatCount="indefinite"/></circle>
+          <text font-size="64" text-anchor="middle" dominant-baseline="central">🤖</text>
+          <animateMotion dur="6s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear"><mpath href="#egoPath"/></animateMotion>
+        </g>
+        <!-- detected agent: person ahead -->
+        <g class="appear1">
+          <rect x="488" y="4" width="110" height="78" rx="10" fill="none" stroke="#2fd07f" stroke-width="5" class="boxpulse"/>
+          <rect x="604" y="14" width="290" height="44" rx="10" fill="rgba(0,0,0,.72)"/>
+          <text x="618" y="44" fill="#fff" font-size="24" font-weight="800">🚶 person · moves aside ✓</text>
+        </g>
+        <!-- the car the model missed -->
+        <g class="appear2">
+          <path d="M1240,230 C1050,220 880,230 720,262" fill="none" stroke="#ff5a52" stroke-width="9" class="dash" marker-end="url(#ahr)"/>
+          <text x="1235" y="208" text-anchor="end" font-size="44">🚗</text>
+          <rect x="770" y="282" width="452" height="76" rx="12" fill="rgba(0,0,0,.75)"/>
+          <text x="786" y="314" fill="#ff8a84" font-size="24" font-weight="800">Reality: a car crossed the path</text>
+          <text x="786" y="344" fill="#fff" font-size="21">The model predicted no vehicles ✗</text>
+        </g>
+        <!-- what-if branches -->
+        <g class="appear3">
+          <path d="M640,690 C700,600 820,520 920,470" fill="none" stroke="#a98bff" stroke-width="7" class="dash" marker-end="url(#ahv)"/>
+          <rect x="930" y="440" width="230" height="44" rx="10" fill="rgba(0,0,0,.72)"/><text x="944" y="470" fill="#d9ccff" font-size="22" font-weight="800">what if: veer right</text>
+          <line x1="590" y1="585" x2="700" y2="585" stroke="#a98bff" stroke-width="9" stroke-linecap="round"/>
+          <rect x="300" y="560" width="270" height="44" rx="10" fill="rgba(0,0,0,.72)"/><text x="314" y="590" fill="#d9ccff" font-size="22" font-weight="800">what if: stop at 1 s ⟂</text>
+        </g>
+      </svg>
+      <div class="score">67<small>match score</small></div>
+      <div class="tagline">AI-generated forecast (FastPAN2) — not real footage</div>
+    </div>
+    <div class="legend">
+      <span class="pill"><i style="background:#2fd07f"></i>predicted path of the 🤖</span>
+      <span class="pill"><i style="background:#2fd07f"></i>agent the model got right</span>
+      <span class="pill"><i style="background:#ff5a52"></i>what it missed</span>
+      <span class="pill"><i style="background:#a98bff"></i>what-if branches</span>
+    </div>
+    <p class="dim" style="font-size:13px; margin-top:8px">A real case: a phone held at sidewalk-robot height crossing Montgomery St, San Francisco. The judge marked 4 of 6 checks as matched — but the model never imagined the car.</p>
+  </div>
+</div></header>
+
+<!-- =============== HOW =============== -->
+<section id="how"><div class="wrap">
+  <div class="eyebrow">How it works</div>
+  <h2>From one street clip to a scored, mapped training signal</h2>
+  <p class="lead">Five steps, about 35 seconds end to end.</p>
+  <div class="steps">
+    <div class="step reveal"><span class="n">1</span><div class="ic">📱</div><h3>Film</h3><p>Record in the app at car, bike or robot height. Live directions; GPS pins the clip.</p></div>
+    <div class="step reveal"><span class="n">2</span><div class="ic">🧠</div><h3>Predict</h3><p>FastPAN2 sees only the first frame and your own motion, and imagines the next 5–10 s.</p></div>
+    <div class="step reveal"><span class="n">3</span><div class="ic">⚖️</div><h3>Score</h3><p>A vision judge asks the same questions of prediction and reality: people, vehicles, signals, path.</p></div>
+    <div class="step reveal"><span class="n">4</span><div class="ic">📊</div><h3>Analyze</h3><p>Teams slice failures by scene, light, weather and road type; replay what-ifs.</p></div>
+    <div class="step reveal"><span class="n">5</span><div class="ic">🎯</div><h3>Bounty</h3><p>Coverage gaps and low scores become paid bounties — so people film what the model needs.</p></div>
+  </div>
+</div></section>
+
+<!-- =============== PHONE =============== -->
+<section id="app"><div class="wrap">
+  <div class="eyebrow">iPhone app · for contributors</div>
+  <h2>Record, see the verdict, earn</h2>
+  <p class="lead">A pocket data-collection rig with a game loop: live filming directions, a Street-View-style map with your character, instant scores, rewards and bounties.</p>
+  <div class="phones">
+    <div class="phonebox reveal">
+      <div class="device port"><div class="notch"></div><div class="screen"><div class="m-dash">
+        <div class="m-row"><b style="font-size:15px">Reality Check</b><span class="m-small" style="background:#1c1c1e;padding:3px 8px;border-radius:999px;color:#fff">? Help</span></div>
+        <div class="m-card m-earn"><div class="m-small">Total earned</div><div class="v">$3.00</div><div style="color:#c7f5d9;font-weight:700">+$3.00 today</div><div style="color:#8fb8a0;font-size:8px;margin-top:3px">Pilot estimate · payouts not live yet</div></div>
+        <div class="m-grid">
+          <div class="m-card"><b>2</b><span class="m-small">clips</span></div><div class="m-card"><b>2</b><span class="m-small">accepted</span></div>
+          <div class="m-card"><b style="color:#ff453a">44</b><span class="m-small">avg score</span></div><div class="m-card"><b style="color:#ff9f0a">1</b><span class="m-small">model missed</span></div>
+        </div>
+        <div class="m-btn rec"><span style="color:#ff453a;font-size:15px">⏺</span><div>Record now<div class="m-small">live directions on screen</div></div></div>
+        <b style="font-size:12px">🎯 Bounties</b>
+        <div class="m-bounties">
+          <div class="m-bounty"><div class="m-row"><span>🤖🌙</span><span class="amt">+$1.00</span></div><b>Sidewalk at night</b><div class="m-small" style="color:#a9a3c9">no clips yet</div></div>
+          <div class="m-bounty"><div class="m-row"><span>🚗🌧</span><span class="amt">+$1.50</span></div><b>Intersection in the rain</b><div class="m-small" style="color:#a9a3c9">scores 20</div></div>
+        </div>
+        <b style="font-size:12px">Recent checks</b>
+        <div class="m-item"><span>🚗</span><div><b>Folsom Street</b><div class="m-small">just now</div></div><span class="s" style="color:#ff453a">20</span><span class="a">+$1.50</span></div>
+        <div class="m-item"><span>🤖</span><div><b>Montgomery Street</b><div class="m-small">today</div></div><span class="s" style="color:#ffd60a">67</span><span class="a">+$1.50</span></div>
+      </div></div></div>
+      <div class="cap"><b>Dashboard</b>Earnings, accuracy stats, bounties and every check at a glance.</div>
+    </div>
+
+    <div class="phonebox reveal">
+      <div class="device land"><div class="notch"></div><div class="screen"><div class="m-rec">
+        <span class="m-pill" style="left:34px;top:10px">Stop</span>
+        <span class="m-pill" style="left:50%;transform:translateX(-50%);top:10px">🎯 Sidewalk at night +$1.00</span>
+        <span class="m-pill" style="right:12px;top:10px;color:#5ee39a">GPS ±4 m</span>
+        <div class="m-hint a">Keep walking straight along the sidewalk</div>
+        <div class="m-hint b">Point the camera ahead — not at the ground</div>
+        <div class="m-mini">
+          <svg viewBox="0 0 118 86" width="118" height="86">
+            <rect width="118" height="86" fill="#e9e5dd"/>
+            <g stroke="#fff" stroke-width="11"><line x1="0" y1="30" x2="118" y2="22"/><line x1="40" y1="0" x2="62" y2="86"/><line x1="98" y1="0" x2="104" y2="86"/></g>
+            <g fill="#c9e3c0"><rect x="70" y="34" width="24" height="18" rx="3"/><rect x="6" y="44" width="28" height="30" rx="3"/></g>
+            <polyline points="57,86 55,70 52,56 50,46" fill="none" stroke="#ff453a" stroke-width="3" stroke-linecap="round" stroke-dasharray="60" stroke-dashoffset="60"><animate attributeName="stroke-dashoffset" values="60;0" dur="6s" repeatCount="indefinite"/></polyline>
+            <path d="M50,46 L36,18 L64,18 z" fill="rgba(66,153,255,.35)"/>
+            <circle cx="50" cy="46" r="8" fill="#4299ff" opacity=".4"><animate attributeName="r" values="5;14" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".5;0" dur="1.4s" repeatCount="indefinite"/></circle>
+          </svg>
+          <div class="bob" style="position:absolute;left:41px;top:34px;font-size:17px">🤖</div>
+          <span style="position:absolute;top:3px;left:4px;background:rgba(0,0,0,.6);color:#fff;font-size:7px;font-weight:700;border-radius:999px;padding:1px 5px">● live</span>
+        </div>
+        <div class="m-bottom"><div class="m-track"><i></i></div><b style="color:#fff;font-size:13px">9.4 s <span style="color:#ccc;font-size:9px;font-weight:500">/ 8–20 s</span></b><div class="m-shutter"><i></i></div></div>
+      </div></div></div>
+      <div class="cap"><b>Record with live directions</b>Tilt / steadiness / pace tips, a heading-up mini map with your animated character and trail, auto-zoom to the terrain.</div>
+    </div>
+  </div>
+
+  <div class="phones">
+    <div class="phonebox reveal">
+      <div class="device land"><div class="notch"></div><div class="screen" style="background:#000">
+        <div class="m-res"><div class="p"><span class="lbl">PREDICTED</span></div><div class="r">🔒<br>your real clip<br><span style="font-weight:500;font-size:9px">private to you</span></div></div>
+        <div class="m-score">67<div style="font-size:8px;color:#ddd;font-weight:700">match score</div></div>
+        <div class="m-earned"><div style="flex:1"><div style="color:#c7f5d9;font-weight:700;font-size:10px">You earned</div><div style="color:#30d158;font-size:24px;font-weight:900;line-height:1.05">+$1.50</div>
+          <div style="color:#d1d1d6;font-size:9px">Accepted +$0.50 · SF +$0.25 · Sidewalk view +$0.50 · Rain +$0.25</div></div>
+          <div style="text-align:center;background:rgba(255,255,255,.08);border-radius:10px;padding:6px 10px"><b style="font-size:15px">$3.00</b><div class="m-small">total ›</div></div></div>
+      </div></div>
+      <div class="cap"><b>The verdict, then the reward</b>Prediction vs reality, the score, and an animated reward card with the breakdown.</div>
+    </div>
+    <div class="phonebox reveal">
+      <div class="device port"><div class="notch"></div><div class="screen"><div class="m-chat">
+        <div class="m-row"><b style="font-size:15px">Help</b><span style="color:#7cc4ff">Done</span></div>
+        <div class="m-b bot">Hi! I can help with recording good clips, scores, the map, privacy and rewards.</div>
+        <div class="m-b me">How do I record for robot mode?</div>
+        <div class="m-b bot">Hold the phone low — knee to waist height — pointing straight along the sidewalk, and walk at a steady pace for 10–20 seconds. Crossings and busy corners are the most useful.</div>
+        <div class="m-b me">Which bounty pays most?</div>
+        <div class="m-b bot typing"><i></i><i></i><i></i></div>
+        <div style="margin-top:auto;display:flex;gap:6px"><div style="flex:1;background:#1c1c1e;border-radius:999px;padding:7px 10px;color:#8e8e93">Ask a question</div><div style="background:#fff;color:#000;border-radius:999px;padding:7px 10px;font-weight:800">Send</div></div>
+      </div></div></div>
+      <div class="cap"><b>Help chatbot</b>Answers about recording, scores, privacy, rewards and the live bounties.</div>
+    </div>
+  </div>
+  <p class="dim" style="text-align:center;font-size:12px;margin-top:22px">Phone screens are illustrations drawn from the app's real layouts and real data from our first test clips. Rewards are pilot estimates; payouts are not live.</p>
+</div></section>
+
+<!-- =============== WEB =============== -->
+<section id="web"><div class="wrap">
+  <div class="eyebrow">Web · for ADAS / AV / robot teams</div>
+  <h2>Where does the model fail — and what should we film next?</h2>
+  <p class="lead">Real screenshots from the running system.</p>
+  <div class="webgrid">
+    <div class="reveal">
+      <div class="browser tall"><div class="bar"><i></i><i></i><i></i><span>reality-check / teams</span></div><img src="/about/web-teams.jpg" alt="Team dashboard screenshot"></div>
+      <p class="cap"><b>Team dashboard.</b> Miss rate per question (traffic signals 57%), score distribution, scenario × conditions heatmap with coverage gaps, live bounties, failure explorer, CSV — and an analyst chatbot that answers from the data with clickable case IDs. <span class="dim">(Hover to scroll.)</span></p>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:24px">
+      <div class="reveal"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>reality-check / sf live map</span></div><img src="/about/web-sfmap.jpg" alt="SF live map screenshot"></div>
+        <p class="cap"><b>SF live map.</b> Every clip as a pin; click for the generated clip and which checks matched. Public-safe: real footage never appears.</p></div>
+      <div class="reveal"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>reality-check / hub</span></div><img src="/about/web-hub.jpg" alt="Hub screenshot"></div>
+        <p class="cap"><b>One hub.</b> Live KPIs, open bounties and every tool behind one link.</p></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- =============== WHAT-IFS =============== -->
+<section id="whatif"><div class="wrap">
+  <div class="eyebrow">Counterfactuals</div>
+  <h2>Same moment, different decisions</h2>
+  <p class="lead">Keep the start frame and the random seed; change only what the ego vehicle does. Each branch gets an outcome: clear, close, or contact.</p>
+  <div class="stage reveal" style="aspect-ratio:2496/470; margin-top:26px">
+    <video src="/about/whatifs.mp4" autoplay muted loop playsinline></video>
+    <svg viewBox="0 0 2496 470" preserveAspectRatio="none">
+      <g font-size="34" font-weight="800">
+        <rect x="14" y="14" width="440" height="56" rx="12" fill="rgba(0,0,0,.7)"/><text x="30" y="52" fill="#fff">🚗 brake at 1 s · <tspan fill="#2fd07f">clear</tspan></text>
+        <rect x="846" y="14" width="440" height="56" rx="12" fill="rgba(0,0,0,.7)"/><text x="862" y="52" fill="#fff">🚗 brake at 2 s · <tspan fill="#2fd07f">clear</tspan></text>
+        <rect x="1678" y="14" width="400" height="56" rx="12" fill="rgba(0,0,0,.7)"/><text x="1694" y="52" fill="#fff">🚗 lane left · <tspan fill="#2fd07f">clear</tspan></text>
+      </g>
+      <g stroke-width="12" fill="none" class="dash">
+        <path d="M416,460 L416,330" stroke="#a98bff" marker-end="url(#ahv)"/>
+        <path d="M1248,460 L1248,280" stroke="#a98bff" marker-end="url(#ahv)"/>
+        <path d="M2080,460 L1960,300" stroke="#a98bff" marker-end="url(#ahv)"/>
+      </g>
+    </svg>
+    <div class="tagline">Three AI-generated replays of one CC0 dashcam moment — illustrations, not predictions of what would have happened</div>
+  </div>
+</div></section>
+
+<!-- =============== USE CASES =============== -->
+<section id="uses"><div class="wrap">
+  <div class="eyebrow">Use cases</div>
+  <h2>Who uses Reality Check</h2>
+  <div class="cards">
+    <div class="uc reveal"><div class="ic">🤖</div><div class="who">Sidewalk-robot companies</div><h3>Stress-test perception where robots drive</h3><p>Phone clips at robot height across real crossings, curb ramps and crowds — scored against the world model, pinned to the exact block.</p><div class="ex">“Show every SF crossing where the model missed a vehicle in the path.”</div></div>
+    <div class="uc reveal"><div class="ic">🚗</div><div class="who">ADAS / AV teams</div><h3>Find the model's blind spots fast</h3><p>Per-question miss rates by scene, light, weather and OSM road type; failure explorer with predicted-vs-real video.</p><div class="ex">“Traffic signals fail 57% of the time on car clips — pull those cases.”</div></div>
+    <div class="uc reveal"><div class="ic">🛡️</div><div class="who">Insurers & claims</div><h3>“What happens next” for triage</h3><p>From one dashcam frame, generate plausible next seconds under different driver actions, and show how often that kind of prediction matched reality.</p><div class="ex">“If the driver brakes 1 s late — clear, close or contact?”</div></div>
+    <div class="uc reveal"><div class="ic">🧑‍🏫</div><div class="who">Telematics & driver coaching</div><h3>Coaching clips from real moments</h3><p>Turn a driver's own near-miss into side-by-side what-ifs: what earlier braking or a lane change would have looked like.</p><div class="ex">Clearly labelled illustrations, never evidence.</div></div>
+    <div class="uc reveal"><div class="ic">🎯</div><div class="who">Data operations</div><h3>Collect what the model needs</h3><p>Coverage gaps become bounties in the app. Contributors are paid more for the clips the model gets wrong.</p><div class="ex">“+$1.50 — intersections in the rain (model scores 20).”</div></div>
+    <div class="uc reveal"><div class="ic">📱</div><div class="who">Contributors</div><h3>Earn from your commute</h3><p>Record with live directions, get an instant verdict and a reward breakdown, chase bounties. Your real footage stays private.</p><div class="ex">Pilot: estimates only today.</div></div>
+  </div>
+</div></section>
+
+<!-- =============== BUSINESS =============== -->
+<section id="business"><div class="wrap">
+  <div class="eyebrow">Business use case · speculative, near term</div>
+  <h2>AV/ADAS scenario ideation and insurance “what-happens-next” visualization</h2>
+  <div class="biz">
+    <div class="box reveal">
+      <h3>💳 Who pays</h3>
+      <ul><li>Smaller AV teams</li><li>ADAS suppliers</li><li>Insurers</li><li>Telematics and driver-coaching firms</li></ul>
+      <h3 style="margin-top:18px">📦 What they buy</h3>
+      <p style="color:#cfd3dc;margin:6px 0 0">“From this dashcam frame, show 5 plausible next 10 seconds if the driver brakes late” — for scenario brainstorming, coaching clips and claims triage.</p>
+    </div>
+    <div class="box reveal">
+      <h3>📈 Evidence the market pays</h3>
+      <div class="stat"><b>$474M</b><span>Applied Intuition FY2025 revenue selling simulation and testing tools; serves 18 of the top 20 automakers.</span></div>
+      <div class="stat"><b>GAIA</b><span>Wayve's generative world models are being proposed as evidence in UK safety cases.</span></div>
+      <div class="stat" style="border:0"><b>25 / 100</b><span>Tractable counts 25 of the top 100 insurers as photo-AI claims customers.</span></div>
+      <p class="src">Figures from the team's market research (finance.biggo.com, aiwiki, buildmvpfast, aitrace); verify before external use.</p>
+    </div>
+    <div class="box warn reveal">
+      <h3>⚠️ Why it's speculative</h3>
+      <ul>
+        <li>PAN 2 isn't validated for safety-critical driving physics.</li>
+        <li>It starts from a single frame.</li>
+        <li>It competes with NVIDIA Cosmos (20M+ downloads; adopted by Uber, Waabi, Li Auto and others).</li>
+      </ul>
+    </div>
+    <div class="box reveal">
+      <h3>🧭 Our answer: sell the scoring layer</h3>
+      <p style="color:#cfd3dc;margin:6px 0 0">Generation is becoming a commodity. What a buyer can't get from a model card is <b>how often the model's crash / no-crash call matched reality</b> — per scenario, per condition, per city block. That's what Reality Check measures, with a collection engine that keeps filling the gaps.</p>
+    </div>
+  </div>
+
+  <div class="big reveal">
+    <div class="eyebrow" style="color:#c9b8ff">The scoring layer · live from this system</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px" id="live">
+      <div><div class="dim" style="font-size:13px">Clips scored</div><b style="font-size:36px" id="lClips">–</b></div>
+      <div><div class="dim" style="font-size:13px">Mean match score</div><b style="font-size:36px" id="lMean">–</b></div>
+      <div><div class="dim" style="font-size:13px">Model missed (score &lt; 50)</div><b style="font-size:36px;color:var(--bad)" id="lMiss">–</b></div>
+      <div><div class="dim" style="font-size:13px">Open bounties</div><b style="font-size:36px;color:var(--good)" id="lBounty">–</b></div>
+    </div>
+    <div style="margin-top:18px" id="qMeters"></div>
+    <p class="dim" style="font-size:12px;margin:12px 0 0">Small sample from a hackathon build; per-question rates are noisy until each slice has more clips. Generated clips are illustrations — not evidence, not a safety assessment.</p>
+  </div>
+</div></section>
+
+<footer><div class="wrap">Reality Check · FastPAN2 world model × real street footage · Map data © OpenStreetMap contributors · Dashcam sources: Wikimedia Commons (CC0 / CC BY / CC BY-SA), FrodoBots-2K (CC BY-SA, internal), own recordings.<br>Generated clips are illustrations — not evidence, not a safety assessment. Rewards are pilot estimates; no payouts yet.</div></footer>
+
+<script>
+// reveal on scroll
+const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && e.target.classList.add('in')), { threshold: .15 });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+// stagger the how-it-works cards
+document.querySelectorAll('.steps .step').forEach((el, i) => el.style.transitionDelay = (i * 120) + 'ms');
+
+// live numbers for the scoring layer
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+(async () => {
+  try {
+    const [t, b] = await Promise.all([fetch('/teams/cases').then(r => r.json()), fetch('/bounties').then(r => r.json())]);
+    const cs = t.cases, n = cs.length;
+    document.getElementById('lClips').textContent = n;
+    document.getElementById('lMean').textContent = n ? (cs.reduce((a, c) => a + c.score, 0) / n).toFixed(1) : '–';
+    document.getElementById('lMiss').textContent = n ? Math.round(100 * cs.filter(c => c.score < 50).length / n) + '%' : '–';
+    document.getElementById('lBounty').textContent = b.bounties.length;
+    const qs = t.questions.filter(q => q.asked >= 5).slice(0, 5);
+    document.getElementById('qMeters').innerHTML = '<div class="dim" style="font-size:13px;margin-bottom:4px">Where the model disagrees with reality most (share of clips)</div>' + qs.map(q => `
+      <div style="display:grid;grid-template-columns:260px 1fr 70px;gap:12px;align-items:center;margin:6px 0">
+        <span>${esc(q.label)} <span class="dim" style="font-size:12px">${esc(q.set)}</span></span>
+        <div class="meter" style="margin:0"><i style="width:${q.miss_rate * 100}%;background:${q.miss_rate > .5 ? '#ff5a52' : q.miss_rate > .25 ? '#f0b43a' : '#2fd07f'}"></i></div>
+        <b style="text-align:right">${Math.round(q.miss_rate * 100)}%</b></div>`).join('');
+  } catch {}
+})();
+</script>
+</body>
+</html>
