@@ -1,11 +1,154 @@
-# Dashcam Reality Check
+<div align="center">
 
-Tests a video world model (Reactor's **FastPAN2**) against real dashcam footage.
+# Reality Check
 
-1. **Forecast check**: pick a frame from a real clip. FastPAN2 predicts the next 5 to 10 seconds from that one still image and a text prompt. A vision LLM judge then scores the prediction against the footage that actually followed.
-2. **Counterfactual replay**: the same frame and seed, with a different action for the camera car ("brakes at 1 s", "brakes at 2 s", "steers left"). Each outcome is labelled `clear`, `close` or `contact`.
-3. **Scenario catalog**: rare variations of an ordinary scene, exported as `catalog.json`.
-4. **Accuracy table**: mean score by scene type, light and weather. **Map**: one pin per case, coloured by score.
+### Did the AI see what really happened next?
+
+**A world model imagines the next five seconds of a real street. We check it against what actually happened, and turn every miss into data worth collecting.**
+
+[![Watch the trailer](docs/media/trailer-thumb.jpg)](https://youtu.be/dPg0tX5JUVw?si=Pka7DFCSAdt8cunU)
+
+**[▶ Watch the 3.5-minute trailer on YouTube](https://youtu.be/dPg0tX5JUVw?si=Pka7DFCSAdt8cunU)**  ·  **[Live About page](https://reality-check-about.wasmer.app)**
+
+`FastPAN2 world model` · `GPT-5.5 vision judge` · `Expo iOS app` · `FastAPI` · `MapLibre + OpenStreetMap` · `Wasmer Edge`
+
+</div>
+
+---
+
+## What it is
+
+Every self-driving car and every delivery robot is constantly imagining the next few seconds. **Reality Check measures how often that imagination is right.**
+
+1. **Film:** anyone records a short street clip in the iPhone app, from car, bike or sidewalk-robot height. An on-screen agent guides the shot, and GPS pins it to the block.
+2. **Predict:** Reactor's **FastPAN2** world model sees only the first frame plus the camera's own motion, and generates the next 5 to 10 seconds.
+3. **Score:** a vision judge asks the same fixed questions of the prediction and of reality: people, vehicles, signals, path, end state. The answers give a 0 to 100 match score.
+4. **Analyze:** AV, ADAS and robot teams see where the model fails, by scene, light, weather and OpenStreetMap road type, and replay **what-ifs** (brake at 1 s, brake at 2 s, change lanes).
+5. **Bounty:** coverage gaps and low scores become paid bounties in the app (pilot estimates), so contributors film exactly what the model needs.
+
+The whole loop, from upload to scored and mapped, takes about **35 seconds**. Describing the scene, the ego action and the real-clip answers all run in parallel with generation.
+
+## The verdict
+
+<p align="center"><img src="docs/media/verdict.gif" width="760" alt="AI imagined vs reality, match score 67"></p>
+
+This is a real case filmed at sidewalk-robot height on Montgomery St, San Francisco. FastPAN2 correctly predicted that the person would step aside, but **it never imagined the car that crossed the robot's path.** Score: 67/100. This is the kind of miss the system exists to find.
+
+## Phone app (iOS, Expo Go)
+
+<table>
+<tr>
+<td align="center"><img src="docs/media/phone-agent.gif" width="260"><br><b>An agent guides every shot</b><br><sub>live tilt, pace and framing hints</sub></td>
+<td align="center"><img src="docs/media/phone-street.gif" width="260"><br><b>Film the real street</b><br><sub>Street-View-style mini map with your character</sub></td>
+</tr>
+</table>
+
+<p align="center">
+<img src="docs/media/phone-dashboard.jpg" width="200" alt="Dashboard">
+<img src="docs/media/phone-record-brief.jpg" width="200" alt="Record a clip">
+<img src="docs/media/phone-recording-hint.jpg" width="200" alt="Recording with a hint">
+<img src="docs/media/phone-recording-street.jpg" width="200" alt="Recording a crossing">
+</p>
+
+<sub>Real recordings of the app running on an iPhone, live on the street in San Francisco.</sub>
+
+- **Dashboard:** total earned, clips, accuracy stats, today's progress, live bounty cards and recent checks.
+- **Record now:** pick Sidewalk robot, Car or Bike, then read a short brief. The camera screen shows live directions from the accelerometer and GPS ("point the camera straight ahead, not at the ground"), an 8 to 20 s progress band, and a draggable, resizable mini map whose character walks your GPS trail.
+- **Verdict and reward:** prediction vs reality, the score, and an animated "You earned +$1.50" card with the full breakdown. Rewards are a pilot ledger: estimates only, and the app says so.
+- **Help chatbot:** answers questions about recording, scores, privacy, rewards and the current bounties.
+
+## Web app for AV, ADAS and robot teams
+
+<p align="center"><img src="docs/media/teams-dashboard.gif" width="760" alt="Team dashboard"></p>
+
+**Team dashboard (`/teams.html`)** shows the miss rate per judge question (traffic signals miss 57% of the time on car clips), the score distribution, a scenario × conditions heatmap with coverage gaps, live bounties, a map, what-if outcome bars, a failure explorer and CSV export.
+
+<p align="center"><img src="docs/media/analyst-chat.gif" width="760" alt="Analyst assistant"></p>
+
+**Ask the data:** an analyst assistant grounded only in the scored clips. It cites clickable case IDs and flags small samples.
+
+<table>
+<tr>
+<td><img src="docs/media/web-sfmap.jpg"><br><b>SF live map:</b> every clip is a pin coloured by score. Public-safe: it serves generated clips only, never real footage.</td>
+<td><img src="docs/media/web-hub.jpg"><br><b>One hub:</b> live KPIs, open bounties and every tool behind one link.</td>
+</tr>
+</table>
+
+### What-if replays
+
+<p align="center"><img src="docs/media/whatifs.gif" width="900" alt="Three counterfactual replays"></p>
+
+Each replay keeps the same start frame and the same seed, and changes only what the driver does. Each branch gets an outcome: clear, close or contact.
+
+### 3D About page
+
+<p align="center"><img src="docs/media/about-3d.gif" width="720" alt="3D About page"></p>
+
+**[reality-check-about.wasmer.app](https://reality-check-about.wasmer.app)** has a perspective-tilted hero that follows the pointer. The forecast plays with an animated overlay of the robot's path, the agent it got right, the car it missed and the what-if branches. The page also covers phone illustrations, use cases and the business case.
+
+## Sponsor tech and how we used it
+
+| | How Reality Check uses it |
+|---|---|
+| **Reactor · FastPAN2** | The world model behind everything. Generations API (`POST /generations`) for every forecast, counterfactual and scenario. It uses the caption-edit + `raw` mode + **same seed** pattern for faithful what-ifs, never retries a POST, respects the 3-concurrent / 10-per-minute limits, and saves all results locally before the 48 h expiry. The API key lives only in the backend. |
+| **OpenAI** | **GPT-5.5** vision judge on the Responses API with strict JSON schemas: scene description, ego-action extraction, per-question answers and end-state comparison. It also powers the help chatbot and the analyst assistant. **Whisper** transcribed the street demo, and **gpt-4o-mini-tts** voiced the trailer narrator. |
+| **Wasmer Edge** | Hosts the public About page ([reality-check-about.wasmer.app](https://reality-check-about.wasmer.app)), deployed through the Wasmer MCP server (`deploy/about-site/`). |
+| **Expo** | The iOS app on SDK 58 in Expo Go: expo-camera recording, expo-location GPS trail, expo-sensors tilt and shake hints, react-native-maps mini map, and expo-screen-orientation (portrait-first). |
+| **OpenStreetMap + Overpass** | Map context for every pin (road class, footway, crossings) and street-sign intersection geocoding for imported clips. ODbL. |
+| **MapLibre GL** | The SF live map, the worldwide robots map and the dashboard map. |
+| **Wikimedia Commons / FrodoBots-2K / Mapillary** | Openly licensed dashcam, sidewalk-robot and street-level footage for the benchmark. Every source is recorded in `data/clips/SOURCES.txt`. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  A[iPhone app<br/>Expo Go] -- clip + GPS --> B[FastAPI backend]
+  W[Web: hub, dashboard,<br/>SF map, evaluator] <--> B
+  B -- first frame + prompt --> R[Reactor FastPAN2<br/>Generations API]
+  R -- forecast video --> B
+  B -- frames, questions --> J[GPT-5.5 judge]
+  J -- answers + score --> B
+  B -- map context --> O[OpenStreetMap<br/>Overpass]
+  B --> D[(data/ cases,<br/>scores, rewards,<br/>bounties)]
+```
+
+| Path | What |
+|---|---|
+| `backend/` | FastAPI app, pipeline (parallel describe, generate and score), Reactor client, judge, map context, rewards, bounties, team analytics |
+| `mobile/` | Expo iOS app: dashboard, recorder with live directions and mini map, rewards, help chat |
+| `web/` | hub, team dashboard, evaluator, SF live map, 3D About page |
+| `scripts/` | importers (Wikimedia SF, FrodoBots, Mapillary), setup and dev scripts, `trailer/` (how the trailer was made) |
+| `deploy/about-site/` | the Wasmer Edge bundle for the public About page |
+
+### How the trailer was made
+
+`scripts/trailer/` is fully scripted:
+- `record_web.js` records the web app with Playwright.
+- `build.py` builds 24 ffmpeg segments: titles, lower thirds, a portrait-in-landscape layout for the street footage, and the verdict split screen.
+- `score.py` synthesizes the cinematic score in NumPy: braams, taiko, string ostinato, risers and reverb, timed to the cuts.
+- `vo.py` generates the narrator lines with TTS.
+- `mix.py` ducks the music under the narrator and the street-demo voice, then masters to -15 LUFS.
+
+## Business case: speculative, near term
+
+**AV/ADAS scenario ideation and insurance "what-happens-next" visualization.**
+- **Who pays:** smaller AV teams, ADAS suppliers, insurers, and telematics and driver-coaching firms.
+- **What they buy:** "From this dashcam frame, show 5 plausible next 10 seconds if the driver brakes late."
+- **Why it is speculative:** PAN 2 is not validated for safety-critical physics, it starts from a single frame, and NVIDIA Cosmos is a strong competitor.
+- **The sellable piece is the scoring layer:** how often the model's crash / no-crash call matched reality, per scenario, condition and city block.
+
+> Generated clips are illustrations: not evidence, and not a safety assessment. Rewards are pilot estimates, with no payouts.
+
+---
+
+# Technical docs
+
+Reality Check tests a video world model (Reactor's **FastPAN2**) against real dashcam footage:
+
+1. **Forecast check:** pick a frame from a real clip. FastPAN2 predicts the next 5 to 10 seconds from that one still image and a text prompt. A vision LLM judge then scores the prediction against the footage that actually followed.
+2. **Counterfactual replay:** the same frame and seed, with a different action for the camera car ("brakes at 1 s", "brakes at 2 s", "steers left"). Each outcome is labelled `clear`, `close` or `contact`.
+3. **Scenario catalog:** rare variations of an ordinary scene, exported as `catalog.json`.
+4. **Accuracy table:** mean score by scene type, light and weather. **Map:** one pin per case, coloured by score.
 
 > Generated illustration - not evidence, not a safety assessment. This tool measures how often one world model's forecast matched real traffic in the cases tested. It does not validate any AV or ADAS system.
 
@@ -37,7 +180,7 @@ The judge is a vision LLM. With `JUDGE_PROVIDER=openai` it uses OpenAI's Respons
 
 ## iOS app (Expo Go)
 
-`mobile/` is an Expo (TypeScript, SDK 58) app that runs in **Expo Go**, with no Xcode needed. It is locked to landscape.
+`mobile/` is an Expo (TypeScript, SDK 58) app that runs in **Expo Go**, with no Xcode needed. It is portrait-first; recording and the side-by-side follow the phone (upright or sideways).
 
 - **Screen 1:** pick a dashcam video, scrub, tap **Use this frame** (5 or 10 s). The video uploads natively from disk with a progress readout.
 - **Screen 2:** the side-by-side with the score, a map of where the clip was filmed, and **What if?** (brake at 1 s, brake at 2 s, change lane left, plus an optional event that happens in every replay). Results get clear, close or contact labels and play side by side.

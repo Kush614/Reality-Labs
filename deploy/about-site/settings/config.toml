@@ -1,0 +1,5 @@
+[general]
+root = "/public"
+log-level = "warn"
+cache-control-headers = true
+directory-listing = false

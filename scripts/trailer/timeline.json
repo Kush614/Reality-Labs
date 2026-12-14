@@ -1,0 +1,29 @@
+{
+  "total": 212.0,
+  "segments": [
+    {"id": "cold",     "dur": 16.0},
+    {"id": "title",    "dur": 5.0},
+    {"id": "hero",     "dur": 8.0},
+    {"id": "whatifs",  "dur": 8.0},
+    {"id": "ch1",      "dur": 3.0},
+    {"id": "p_intro",  "dur": 14.0, "src": 5.0},
+    {"id": "p_agent",  "dur": 11.0, "src": 19.0},
+    {"id": "p_upload", "dur": 13.0, "src": 35.0},
+    {"id": "p_street", "dur": 12.5, "src": 58.0},
+    {"id": "phones",   "dur": 8.0},
+    {"id": "p_select", "dur": 8.0,  "src": 76.0},
+    {"id": "p_sees",   "dur": 8.3,  "src": 94.0},
+    {"id": "p_mont",   "dur": 8.6,  "src": 111.0},
+    {"id": "ch2",      "dur": 3.0},
+    {"id": "verdict",  "dur": 12.0},
+    {"id": "sfmap",    "dur": 8.0},
+    {"id": "ch3",      "dur": 3.0},
+    {"id": "hub",      "dur": 8.0},
+    {"id": "teams",    "dur": 12.0},
+    {"id": "chat",     "dur": 10.0},
+    {"id": "biz",      "dur": 9.0},
+    {"id": "uses",     "dur": 6.0},
+    {"id": "montage",  "dur": 6.0},
+    {"id": "end",      "dur": 11.6}
+  ]
+}
